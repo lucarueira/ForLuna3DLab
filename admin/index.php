@@ -3,6 +3,7 @@ header('Cache-Control: no-store');
 header('X-Robots-Tag: noindex, nofollow');
 $v = max(@filemtime(__DIR__ . '/admin.js'), @filemtime(__DIR__ . '/admin.css')) ?: 1;
 $ev = @filemtime(__DIR__ . '/erp.js') ?: 1;
+$mv = @filemtime(__DIR__ . '/models.js') ?: 1;
 ?><!doctype html>
 <html lang="pt-BR">
 <head>
@@ -19,5 +20,6 @@ $ev = @filemtime(__DIR__ . '/erp.js') ?: 1;
 <noscript><p style="padding:2rem;text-align:center">Ative o JavaScript para usar o painel.</p></noscript>
 <script src="admin.js?v=<?= $v ?>"></script>
 <script src="erp.js?v=<?= $ev ?>"></script>
+<script src="models.js?v=<?= $mv ?>"></script>
 </body>
 </html>
