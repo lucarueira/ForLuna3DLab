@@ -238,8 +238,21 @@ case 'fin_save':
     $v = [$type, mb_substr((string)($d['category'] ?? ''), 0, 60), mb_substr((string)($d['description'] ?? ''), 0, 200), $amount, $date, $due, !empty($d['paid']) ? 1 : 0,
         mb_substr((string)($d['method'] ?? ''), 0, 30), ($d['order_id'] ?? '') ? (int)$d['order_id'] : null, ($d['recurring'] ?? '') === 'mensal' ? 'mensal' : ''];
     if (!empty($d['id'])) db()->prepare('UPDATE fin_entries SET type=?,category=?,description=?,amount=?,date=?,due_date=?,paid=?,method=?,order_id=?,recurring=? WHERE id=?')->execute([...$v, (int)$d['id']]);
-    else db()->prepare('INSERT INTO fin_entries(type,category,description,amount,date,due_date,paid,method,order_id,recurring,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)')->execute([...$v, time()]);
-    erp_audit('fin_save', "$type $amount " . ($d['description'] ?? '')); out(['ok' => 1]);
+    else {
+        // compra parcelada: N lancamentos mensais (a 1a segue o "ja pago"; as demais ficam em aberto, com vencimento)
+        $n = max(1, min(60, (int)($d['installments'] ?? 1)));
+        $ins = db()->prepare('INSERT INTO fin_entries(type,category,description,amount,date,due_date,paid,method,order_id,recurring,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)');
+        for ($i = 0; $i < $n; $i++) {
+            $row = $v;
+            if ($n > 1) {
+                $dt = new DateTime($date); $day = min(28, (int)$dt->format('d')); $dt->setDate((int)$dt->format('Y'), (int)$dt->format('m'), 1)->modify("+$i month")->setDate((int)$dt->format('Y'), (int)$dt->format('m'), $day);
+                $row[2] = mb_substr(trim((string)($d['description'] ?? '')) . ' (' . ($i + 1) . '/' . $n . ')', 0, 200);
+                $row[4] = $dt->format('Y-m-d'); $row[5] = $i ? $dt->format('Y-m-d') : $due; $row[6] = $i ? 0 : $v[6]; $row[9] = '';
+            }
+            $ins->execute([...$row, time()]);
+        }
+    }
+    erp_audit('fin_save', "$type $amount " . ($d['description'] ?? '') . (!empty($n) && $n > 1 ? " ({$n}x)" : '')); out(['ok' => 1]);
 case 'fin_delete':
     $id = (int)(erp_in()['id'] ?? 0); db()->prepare('DELETE FROM fin_entries WHERE id=?')->execute([$id]); erp_audit('fin_delete', (string)$id); out(['ok' => 1]);
 case 'fin_toggle':
