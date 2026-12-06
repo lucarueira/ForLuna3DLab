@@ -87,7 +87,35 @@
         Admin.csrf = r.csrf; Admin.user = r.user; buildShell();
       }
       catch (x) { err.textContent = x.message; btn.disabled = false; p.value = ''; p.focus(); }
-    } }, h('img', { class: 'logo', src: '../assets/logo.png', alt: 'For Luna 3D Lab' }), h('h1', {}, 'Painel ', h('span', { class: 'grad' }, 'Administrativo')), h('p', {}, 'Acesso restrito à equipe.'), u, p, err, btn);
+    } }, h('img', { class: 'logo', src: '../assets/logo.png', alt: 'For Luna 3D Lab' }), h('h1', {}, 'Painel ', h('span', { class: 'grad' }, 'Administrativo')), h('p', {}, 'Acesso restrito à equipe.'), u, p, err, btn, h('a', { href: '#', class: 'forgot', onclick: e => { e.preventDefault(); forgot(u.value.trim()); } }, 'Esqueci minha senha'));
+    root().replaceChildren(h('div', { class: 'login' }, form));
+  }
+  // esqueci a senha: 1) e-mail -> codigo  2) codigo + nova senha
+  function forgot(email0) {
+    const err = h('div', { class: 'err' }), info = h('div', { class: 'hint' });
+    const em = h('input', { type: 'email', placeholder: 'Seu e-mail de administrador', value: email0 || '', autocomplete: 'username', autofocus: true });
+    const btn = h('button', { class: 'btn sun', style: { justifyContent: 'center' } }, 'Enviar código');
+    const back = h('a', { href: '#', class: 'forgot', onclick: e => { e.preventDefault(); showLogin(); } }, '← Voltar ao login');
+    const form = h('form', { onsubmit: async e => { e.preventDefault(); err.textContent = ''; btn.disabled = true;
+      try { await api('forgot', { email: em.value.trim() }); stepTwo(em.value.trim()); } catch (x) { err.textContent = x.message; btn.disabled = false; } } },
+      h('img', { class: 'logo', src: '../assets/logo.png', alt: 'For Luna 3D Lab' }), h('h1', {}, 'Recuperar ', h('span', { class: 'grad' }, 'senha')),
+      h('p', {}, 'Informe seu e-mail. Se ele for o do administrador, enviaremos um código de 6 dígitos.'), em, err, info, btn, back);
+    root().replaceChildren(h('div', { class: 'login' }, form));
+  }
+  function stepTwo(email) {
+    const err = h('div', { class: 'err' });
+    const c = h('input', { placeholder: '000000', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, autofocus: true, style: { textAlign: 'center', letterSpacing: '.5em', fontSize: '1.3rem' } });
+    const p1 = h('input', { type: 'password', placeholder: 'Nova senha (10+ caracteres)', autocomplete: 'new-password' }), p2 = h('input', { type: 'password', placeholder: 'Repita a nova senha', autocomplete: 'new-password' });
+    const btn = h('button', { class: 'btn sun', style: { justifyContent: 'center' } }, 'Redefinir senha');
+    const form = h('form', { onsubmit: async e => { e.preventDefault(); err.textContent = '';
+      if (p1.value.length < 10) { err.textContent = 'A senha precisa de 10+ caracteres'; return; }
+      if (p1.value !== p2.value) { err.textContent = 'As senhas não conferem'; return; }
+      btn.disabled = true;
+      try { await api('reset', { email, code: c.value, password: p1.value }); showLogin('Senha alterada! Entre com a nova senha.'); }
+      catch (x) { err.textContent = x.message; btn.disabled = false; } } },
+      h('img', { class: 'logo', src: '../assets/logo.png', alt: 'For Luna 3D Lab' }), h('h1', {}, 'Nova ', h('span', { class: 'grad' }, 'senha')),
+      h('p', {}, 'Se o e-mail estiver correto, o código chegou (vale 15 minutos). Veja também o spam.'), c, p1, p2, err, btn,
+      h('a', { href: '#', class: 'forgot', onclick: e => { e.preventDefault(); forgot(email); } }, 'Reenviar código'));
     root().replaceChildren(h('div', { class: 'login' }, form));
   }
   // segunda etapa: codigo de 6 digitos enviado por e-mail
@@ -306,7 +334,64 @@
       drawImgs();
       const up = h('input', { type: 'file', accept: 'image/*', multiple: true, onchange: async () => { err.textContent = ''; for (const fl of up.files) { const fd = new FormData(); fd.append('file', fl); try { err.textContent = 'Enviando ' + fl.name + '…'; imgs.push((await api('upload', fd)).url); drawImgs(); err.textContent = ''; } catch (e) { err.textContent = e.message; break; } } up.value = ''; } });
       const pw = h('div', { class: 'err' }); const chkMin = () => { const x = p && prof[p.id], v = +f.price.value; pw.textContent = x && x.min_price != null && v > 0 && v < x.min_price ? '⚠️ Abaixo do preço mínimo (' + money(x.min_price) + '): cada venda no site dá prejuízo. Veja “Lucro & Precificação”.' : ''; }; f.price.addEventListener('input', chkMin); chkMin();
-      const body = h('div', {}, h('div', { class: 'row2' }, field('Nome *', f.name), field('Categoria', f.category_id)), h('div', { class: 'row3' }, field('Preço (R$) *', f.price), field('Preço antigo', f.old_price), field('Estoque', f.stock)), pw,
+      // ---- Preço sugerido por plataforma (só no admin; usa o módulo Lucro & Precificação) ----
+      const pp = { ok: false, dirty: false, items: [{ supply_id: '', grams: '' }], sups: [], cfg: null };
+      const pn = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(n) ? n : 0; };
+      const cf = { hours: h('input', { type: 'number', min: 0, step: '0.1', placeholder: 'ex.: 3' }), post: h('input', { type: 'number', min: 0, step: '1', placeholder: 'ex.: 10' }),
+        pack: h('input', { type: 'number', min: 0, step: '0.01' }), extra: h('input', { type: 'number', min: 0, step: '0.01', placeholder: '0,00' }), mar: h('input', { type: 'number', min: 0, max: 90, step: '1' }) };
+      const plines = h('div', { style: { display: 'grid', gap: '8px', marginBottom: '8px' } }), pres = h('div');
+      const pParams = () => ({ items: pp.items.filter(i => i.supply_id && pn(i.grams) > 0).map(i => ({ supply_id: +i.supply_id, grams: pn(i.grams) })), hours: pn(cf.hours.value), post_min: pn(cf.post.value), extra: pn(cf.extra.value),
+        packaging: cf.pack.value === '' ? undefined : pn(cf.pack.value), margin_pct: cf.mar.value === '' ? undefined : pn(cf.mar.value) });
+      const hasCost = () => { const q = pParams(); return q.items.length > 0 || q.hours > 0 || q.post_min > 0 || q.extra > 0 || cf.pack.value !== ''; };
+      const drawPLines = () => plines.replaceChildren(...pp.items.map((it, i) => h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 110px auto', gap: '8px' } },
+        h('select', { onchange: e => { it.supply_id = e.target.value; pRefresh(); } }, h('option', { value: '' }, '— material —'), ...pp.sups.map(x => { const o = h('option', { value: x.id }, `${x.name} · ${money(x.cost_g)}/g`); if (String(x.id) === String(it.supply_id)) o.selected = true; return o; })),
+        h('input', { type: 'number', min: 0, step: '1', placeholder: 'gramas', value: it.grams, oninput: e => { it.grams = e.target.value; pRefresh(); } }),
+        pp.items.length > 1 ? h('button', { type: 'button', class: 'btn red sm', title: 'Remover', onclick: () => { pp.items.splice(i, 1); drawPLines(); pRefresh(); } }, '✕') : h('span'))));
+      const pCopy = async v => { const t = String(v.toFixed(2)).replace('.', ','); try { await navigator.clipboard.writeText(t); toast('Copiado: R$ ' + t); } catch (e) { prompt('Copie o valor:', t); } };
+      let ptimer, pseq = 0;
+      function pRefresh() {
+        clearTimeout(ptimer); ptimer = setTimeout(async () => {
+          if (!pp.ok) return;
+          if (!hasCost()) { pres.replaceChildren(h('p', { class: 'mut small', style: { margin: 0 } }, 'Preencha o material (gramas) e as horas de impressão para ver os preços sugeridos.')); chkMin(); return; }
+          const my = ++pseq; let r;
+          try { r = await api('prof_calc', { ...pParams(), price: pn(f.price.value) || null }); } catch (e) { pres.replaceChildren(h('div', { class: 'err' }, e.message)); return; }
+          if (my !== pseq) return;
+          const price = pn(f.price.value), site = r.channels[0];
+          pres.replaceChildren(
+            h('div', { style: { display: 'flex', gap: '18px', flexWrap: 'wrap', alignItems: 'baseline', margin: '4px 0 8px' } }, h('span', { class: 'mut small' }, 'Custo total da peça'), h('b', { style: { fontSize: '1.3rem' } }, money(r.cost)),
+              h('span', { class: 'mut small' }, `material ${money(r.breakdown.material)} · energia ${money(r.breakdown.energy)} · máquina ${money(r.breakdown.fixed_machine)} · acabamento ${money(r.breakdown.labor)} · embalagem ${money(r.breakdown.packaging)}`)),
+            h('div', { class: 'tw' }, h('table', {}, h('thead', {}, h('tr', {}, ...['Plataforma', 'Mínimo', `Sugerido (${String(r.margin_pct).replace('.', ',')}%)`, price > 0 ? 'Lucro/peça' : '', ''].map(x => h('th', {}, x)))),
+              h('tbody', {}, ...r.channels.map(c => h('tr', {}, h('td', {}, h('b', {}, c.name), h('div', { class: 'mut small' }, `taxa ${String(c.fee_pct).replace('.', ',')}%${c.fixed_fee ? ' + ' + money(c.fixed_fee) : ''} + ${String(r.tax_pct).replace('.', ',')}% imposto`)),
+                h('td', {}, c.min_price == null ? '—' : money(c.min_price)),
+                h('td', {}, c.valid ? h('b', {}, money(c.suggested_nice)) : h('span', { class: 'err' }, 'taxas+margem ≥ 100%')),
+                h('td', {}, c.at_price ? h('span', { style: { color: c.at_price.loss ? 'var(--bad, #ff5d6c)' : 'var(--ok, #2fd27a)', fontWeight: '800' } }, money(c.at_price.profit) + ' (' + String(c.at_price.margin).replace('.', ',') + '%)') : ''),
+                h('td', { style: { whiteSpace: 'nowrap', textAlign: 'right' } }, c.valid ? h('span', {}, h('button', { type: 'button', class: 'btn ghost sm', onclick: () => pCopy(c.suggested_nice) }, 'Copiar'),
+                  c.key === 'site' ? h('button', { type: 'button', class: 'btn sun sm', style: { marginLeft: '6px' }, onclick: () => { f.price.value = c.suggested_nice.toFixed(2); f.price.dispatchEvent(new Event('input')); } }, 'Usar no preço da loja') : null) : null)))))),
+            h('p', { class: 'mut small', style: { margin: '8px 0 0' } }, 'As taxas vêm de Lucro & Precificação → Custos fixos e parâmetros; confira-as em cada plataforma, pois mudam com frequência. Os preços sugeridos terminam em ,90.'));
+          pw.textContent = site.min_price != null && price > 0 && price < site.min_price ? `⚠️ Abaixo do preço mínimo no site (${money(site.min_price)}): cada venda dá ${money(site.at_price.profit)} de lucro. Veja a tabela acima.` : '';
+        }, 300);
+      }
+      const pbox = h('details', { class: 'card', style: { marginBottom: '14px', display: 'none' } }, h('summary', { style: { cursor: 'pointer', fontWeight: '800' } }, '💰 Preço sugerido por plataforma (só você vê)'),
+        h('div', { style: { marginTop: '12px' } }, h('p', { class: 'mut small', style: { marginTop: 0 } }, 'Informe o custo da peça e veja quanto cobrar em cada lugar para não ter prejuízo. Nada disso aparece na loja.'),
+          h('label', { class: 'mut small' }, 'Material por peça'), plines,
+          h('button', { type: 'button', class: 'btn ghost sm', style: { marginBottom: '12px' }, onclick: () => { pp.items.push({ supply_id: '', grams: '' }); drawPLines(); } }, '＋ outro material'),
+          h('div', { class: 'row3' }, field('Horas de impressão', cf.hours, 'Tempo da peça na máquina'), field('Acabamento (min)', cf.post), field('Embalagem (R$)', cf.pack)),
+          h('div', { class: 'row2' }, field('Outros custos (R$)', cf.extra, 'Ímã, argola, tinta…'), field('Margem desejada (%)', cf.mar, 'Vazio = meta geral')), pres));
+      pbox.addEventListener('input', () => { pp.dirty = true; pRefresh(); }); pbox.addEventListener('change', () => { pp.dirty = true; });
+      f.price.addEventListener('input', pRefresh);
+      (async () => {
+        try {
+          const cfg = await api('prof_config'); pp.cfg = cfg;
+          try { pp.sups = await api('inv_list'); } catch (e) { pp.sups = []; }
+          if (!pp.sups.length) pbox.querySelector('div').insertBefore(h('div', { class: 'err', style: { color: 'var(--warn, #ffb020)', margin: '0 0 10px' } }, 'Você ainda não cadastrou filamentos. ', h('a', { href: '#estoque', onclick: () => { m.close(); } }, 'Cadastre em Estoque / Insumos'), ' para o custo do material sair certo.'), plines.previousSibling);
+          cf.pack.placeholder = 'padrão ' + money(cfg.packaging); cf.mar.placeholder = 'meta ' + String(cfg.margin_target).replace('.', ',') + '%';
+          if (p) { try { const g = await api('prof_get', null, '&product_id=' + p.id); if (g.has) {
+            if (g.items.length) pp.items = g.items.map(i => ({ supply_id: String(i.supply_id), grams: i.grams }));
+            const q = g.params || {}; cf.hours.value = q.hours || ''; cf.post.value = q.post_min || ''; cf.pack.value = q.packaging ?? ''; cf.extra.value = q.extra || ''; cf.mar.value = q.margin_pct ?? ''; pbox.open = true; } } catch (e) { /* sem ficha */ } }
+          pp.ok = true; pbox.style.display = ''; drawPLines(); pRefresh();
+        } catch (e) { /* módulo ERP indisponível: o painel continua oculto */ }
+      })();
+      const body = h('div', {}, h('div', { class: 'row2' }, field('Nome *', f.name), field('Categoria', f.category_id)), h('div', { class: 'row3' }, field('Preço (R$) *', f.price), field('Preço antigo', f.old_price), field('Estoque', f.stock)), pw, pbox,
         h('div', { class: 'row2' }, field('Material', f.material), h('div')), field('Descrição', f.description), h('div', { class: 'field' }, h('label', {}, 'Imagens (a primeira é a capa)'), grid, up),
         h('div', { class: 'checks' }, ...[['active', 'Ativo na loja'], ['featured', 'Destaque'], ['made_to_order', 'Sob encomenda']].map(([k, l]) => h('label', { class: 'chk' }, ck[k], l))),
         h('div', { class: 'row3' }, field('Mercado Livre', f.ml_url), field('Amazon', f.amazon_url), field('Shopee', f.shopee_url)), err);
@@ -315,8 +400,11 @@
         h('button', { class: 'btn sun', onclick: async () => {
           err.textContent = ''; if (!f.name.value.trim()) { err.textContent = 'Informe o nome'; return; } if (f.price.value === '' || +f.price.value < 0) { err.textContent = 'Informe um preço válido'; return; }
           for (const k of ['ml_url', 'amazon_url', 'shopee_url']) if (f[k].value.trim() && !/^https?:\/\//i.test(f[k].value.trim())) { err.textContent = 'Os links precisam começar com http(s)://'; return; }
-          try { await api('product_save', { id: p ? p.id : 0, name: f.name.value.trim(), description: f.description.value, price: +f.price.value, old_price: f.old_price.value, category_id: f.category_id.value, stock: f.stock.value, images: imgs,
-            active: ck.active.checked, featured: ck.featured.checked, made_to_order: ck.made_to_order.checked, material: f.material.value, ml_url: f.ml_url.value.trim(), amazon_url: f.amazon_url.value.trim(), shopee_url: f.shopee_url.value.trim() }); m.close(); toast('Produto salvo ✓'); reload(); }
+          try { const saved = await api('product_save', { id: p ? p.id : 0, name: f.name.value.trim(), description: f.description.value, price: +f.price.value, old_price: f.old_price.value, category_id: f.category_id.value, stock: f.stock.value, images: imgs,
+            active: ck.active.checked, featured: ck.featured.checked, made_to_order: ck.made_to_order.checked, material: f.material.value, ml_url: f.ml_url.value.trim(), amazon_url: f.amazon_url.value.trim(), shopee_url: f.shopee_url.value.trim() });
+            let fichaErr = '';
+            if (pp.ok && pp.dirty && hasCost()) { try { const q = pParams(); await api('prof_save', { product_id: saved.id, items: q.items, params: { hours: q.hours, post_min: q.post_min, extra: q.extra, packaging: cf.pack.value === '' ? '' : pn(cf.pack.value), margin_pct: cf.mar.value === '' ? '' : pn(cf.mar.value) } }); } catch (e) { fichaErr = e.message; } }
+            m.close(); toast(fichaErr ? 'Produto salvo, mas a ficha de custo não: ' + fichaErr : 'Produto salvo ✓'); reload(); }
           catch (e) { err.textContent = e.message; } } }, 'Salvar')] });
     }
     await reload();
