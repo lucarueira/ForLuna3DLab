@@ -247,7 +247,7 @@ function bubble(m) {
   if (m.type === 'image') return h('div', { class: 'm ' + (mine ? 'user' : 'admin') }, h('a', { href: meta.url, target: '_blank' }, h('img', { class: 'pic', src: meta.url, alt: 'imagem' })), h('time', {}, timeStr(m.created_at)));
   if (m.type === 'file') return h('div', { class: 'm user' }, '📦 ' + meta.name + ` (${(meta.size / 1048576).toFixed(1)} MB)`, h('time', {}, timeStr(m.created_at)));
   if (m.type === 'order') return h('div', { class: 'm ord' }, '🛒 ' + m.body, h('time', {}, timeStr(m.created_at)));
-  if (m.type === 'link') return h('div', { class: 'm pay' }, h('b', {}, '💳 ' + m.body), meta.amount > 0 && h('div', { class: 'amt' }, brl(meta.amount)), h('div', { class: 'btns' }, h('a', { class: 'btn sun sm', href: meta.url, target: '_blank', rel: 'noopener' }, 'Pagar agora')), h('time', {}, timeStr(m.created_at)));
+  if (m.type === 'link') return h('div', { class: 'm pay' }, h('b', {}, (meta.label ? '📦 ' : '💳 ') + m.body), meta.amount > 0 && h('div', { class: 'amt' }, brl(meta.amount)), h('div', { class: 'btns' }, h('a', { class: 'btn sun sm', href: meta.url, target: '_blank', rel: 'noopener' }, meta.label || 'Pagar agora')), h('time', {}, timeStr(m.created_at)));
   if (m.type === 'pix') {
     const qr = h('div', { class: 'qr' }); loadQR().then(() => { new QRCode(qr, { text: meta.payload, width: 170, height: 170, correctLevel: QRCode.CorrectLevel.M }); }).catch(() => qr.replaceWith(h('small', {}, 'Use o código copia e cola abaixo.')));
     return h('div', { class: 'm pay' }, h('b', {}, '⚡ Pix — ' + m.body), h('div', { class: 'amt' }, brl(meta.amount)), meta.order && h('small', {}, 'Pedido ' + meta.order), qr, h('code', {}, meta.payload),

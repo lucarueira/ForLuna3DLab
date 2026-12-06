@@ -3,10 +3,26 @@
 declare(strict_types=1);
 date_default_timezone_set('America/Sao_Paulo');
 
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
 define('ROOT', dirname(__DIR__));
-define('DATA', rtrim(getenv('FORLUNA_DATA') ?: dirname(ROOT, 2) . '/forluna-data', '/\\'));
+define('DATA', rtrim(getenv('FORLUNA_DATA') ?: dirname(ROOT) . '/forluna-data', '/\\'));
 define('UPLOADS', ROOT . '/uploads');
-@mkdir(DATA, 0755, true);
+@mkdir(DATA, 0750, true);
+ini_set('error_log', DATA . '/error.log');
+set_exception_handler(function (Throwable $e) {
+    error_log((string)$e);
+    if (!headers_sent()) { http_response_code(500); header('Content-Type: application/json; charset=utf-8'); }
+    echo json_encode(['error' => 'Erro interno. Tente novamente em instantes.']);
+});
+if (!headers_sent()) {
+    header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: DENY');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+    header('Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(self)');
+    header('Cross-Origin-Opener-Policy: same-origin');
+    if (!empty($_SERVER['HTTPS'])) header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+}
 @mkdir(DATA . '/files', 0755, true);
 @mkdir(UPLOADS . '/chat', 0755, true);
 
@@ -32,6 +48,8 @@ function db(): PDO {
       unread_admin INTEGER DEFAULT 0, closed INTEGER DEFAULT 0);
     CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY, chat_id INTEGER, sender TEXT, type TEXT DEFAULT 'text', body TEXT, meta TEXT DEFAULT '{}', created_at INTEGER);
     CREATE INDEX IF NOT EXISTS idx_msg_chat ON messages(chat_id, id);
+    CREATE TABLE IF NOT EXISTS rate(k TEXT, ts INTEGER);
+    CREATE INDEX IF NOT EXISTS idx_rate ON rate(k, ts);
     CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY, code TEXT UNIQUE, chat_id INTEGER, name TEXT, phone TEXT, email TEXT, address TEXT,
       items TEXT, total REAL, shipping REAL DEFAULT 0, status TEXT DEFAULT 'novo', notes TEXT DEFAULT '', created_at INTEGER);
     ");
@@ -54,8 +72,15 @@ function seed(PDO $pdo): void {
         $pdo->prepare('INSERT INTO categories(name,slug,sort) VALUES(?,?,?)')->execute([$c, slugify($c), $i]);
 }
 
+function ascii(string $s): string {
+    $s = strtr($s, ['á'=>'a','à'=>'a','â'=>'a','ã'=>'a','ä'=>'a','é'=>'e','ê'=>'e','è'=>'e','ë'=>'e','í'=>'i','ì'=>'i','î'=>'i','ó'=>'o','ô'=>'o','õ'=>'o','ò'=>'o','ö'=>'o','ú'=>'u','ù'=>'u','û'=>'u','ü'=>'u','ç'=>'c','ñ'=>'n',
+        'Á'=>'A','À'=>'A','Â'=>'A','Ã'=>'A','Ä'=>'A','É'=>'E','Ê'=>'E','È'=>'E','Í'=>'I','Ó'=>'O','Ô'=>'O','Õ'=>'O','Ö'=>'O','Ú'=>'U','Ü'=>'U','Ç'=>'C','Ñ'=>'N']);
+    if (function_exists('iconv')) { $r = @iconv('UTF-8', 'ASCII//IGNORE', $s); if ($r !== false) return $r; }
+    return preg_replace('/[^ -~]/', '', $s);
+}
+
 function slugify(string $s): string {
-    $s = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $s) ?: $s;
+    $s = ascii($s);
     $s = strtolower(trim(preg_replace('/[^A-Za-z0-9]+/', '-', $s), '-'));
     return $s ?: 'item';
 }
@@ -95,7 +120,7 @@ function now(): int { return time(); }
 // ---------- Pix (BR Code estatico) ----------
 function pix_field(string $id, string $val): string { return $id . str_pad((string)strlen($val), 2, '0', STR_PAD_LEFT) . $val; }
 function pix_clean(string $s, int $max): string {
-    $s = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $s) ?: $s;
+    $s = ascii($s);
     return strtoupper(substr(trim(preg_replace('/[^A-Za-z0-9 ]/', '', $s)), 0, $max));
 }
 function crc16(string $s): string {
@@ -142,3 +167,22 @@ function save_image(array $file, string $dir = '', int $max = 1600): string {
 }
 
 function brl(float $v): string { return 'R$ ' . number_format($v, 2, ',', '.'); }
+
+// ---------- Seguranca: IP, limite de taxa, URLs ----------
+function client_ip(): string { return $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0'; }
+
+/** Retorna false se o IP passou de $limit usos do bucket em $window segundos; registra o uso quando $count. */
+function rate_ok(string $bucket, int $limit, int $window, bool $count = true): bool {
+    $ip = client_ip();
+    if ($ip === '127.0.0.1' || $ip === '::1') return true; // desenvolvimento local
+    $k = $bucket . '|' . $ip; $pdo = db();
+    if (mt_rand(1, 50) === 1) $pdo->prepare('DELETE FROM rate WHERE ts<?')->execute([now() - 86400]);
+    $st = $pdo->prepare('SELECT COUNT(*) FROM rate WHERE k=? AND ts>?'); $st->execute([$k, now() - $window]);
+    if ((int)$st->fetchColumn() >= $limit) return false;
+    if ($count) $pdo->prepare('INSERT INTO rate(k,ts) VALUES(?,?)')->execute([$k, now()]);
+    return true;
+}
+function rate_or_fail(string $bucket, int $limit, int $window): void {
+    if (!rate_ok($bucket, $limit, $window)) fail('Muitas tentativas. Aguarde um pouco e tente de novo.', 429);
+}
+function https_url(string $u): string { $u = trim($u); return preg_match('#^https://[^\s<>"\']+$#i', $u) ? $u : ''; }

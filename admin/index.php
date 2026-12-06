@@ -1,0 +1,23 @@
+<?php
+header('Cache-Control: no-store');
+header('X-Robots-Tag: noindex, nofollow');
+$v = max(@filemtime(__DIR__ . '/admin.js'), @filemtime(__DIR__ . '/admin.css')) ?: 1;
+$ev = @filemtime(__DIR__ . '/erp.js') ?: 1;
+?><!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#070912">
+<title>Painel — For Luna 3D Lab</title>
+<link rel="icon" href="../assets/favicon.png">
+<link rel="stylesheet" href="admin.css?v=<?= $v ?>">
+</head>
+<body>
+<div id="root"></div>
+<noscript><p style="padding:2rem;text-align:center">Ative o JavaScript para usar o painel.</p></noscript>
+<script src="admin.js?v=<?= $v ?>"></script>
+<script src="erp.js?v=<?= $ev ?>"></script>
+</body>
+</html>

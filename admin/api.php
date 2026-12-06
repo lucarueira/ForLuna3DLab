@@ -2,26 +2,33 @@
 // API do painel administrativo (sessao + CSRF)
 require dirname(__DIR__) . '/inc/bootstrap.php';
 
+header('Cache-Control: no-store');
 session_name('flsess');
 session_set_cookie_params(['httponly' => true, 'samesite' => 'Strict', 'secure' => !empty($_SERVER['HTTPS']), 'path' => '/']);
 session_start();
+// sessao: expira por inatividade (2h) / duracao maxima (12h) e fica presa ao navegador
+if (!empty($_SESSION['admin'])) {
+    $ua = hash('sha256', $_SERVER['HTTP_USER_AGENT'] ?? '');
+    if (now() - ($_SESSION['seen'] ?? 0) > 7200 || now() - ($_SESSION['born'] ?? 0) > 43200 || ($_SESSION['ua'] ?? '') !== $ua) { $_SESSION = []; session_destroy(); fail('Sessao expirada', 401); }
+    $_SESSION['seen'] = now();
+}
 $a = $_GET['a'] ?? '';
 $db = db();
 
 if ($a === 'login') {
     $in = input();
-    $_SESSION['tries'] = $_SESSION['tries'] ?? 0;
-    if ($_SESSION['tries'] >= 8) { sleep(2); fail('Muitas tentativas. Aguarde e tente de novo.', 429); }
+    if (!rate_ok('login', 8, 900, false)) { sleep(2); fail('Muitas tentativas. Aguarde 15 minutos e tente de novo.', 429); }
     $st = $db->prepare('SELECT * FROM admins WHERE user=?'); $st->execute([trim((string)($in['user'] ?? ''))]);
     $u = $st->fetch();
-    if (!$u || !password_verify((string)($in['pass'] ?? ''), $u['hash'])) { $_SESSION['tries']++; usleep(600000); fail('Usuario ou senha invalidos', 401); }
+    if (!$u || !password_verify((string)($in['pass'] ?? ''), $u['hash'])) { rate_ok('login', 8, 900); usleep(600000); fail('Usuario ou senha invalidos', 401); }
     session_regenerate_id(true);
-    $_SESSION = ['admin' => (int)$u['id'], 'user' => $u['user'], 'csrf' => bin2hex(random_bytes(16)), 'tries' => 0];
+    $_SESSION = ['admin' => (int)$u['id'], 'user' => $u['user'], 'csrf' => bin2hex(random_bytes(16)), 'born' => now(), 'seen' => now(), 'ua' => hash('sha256', $_SERVER['HTTP_USER_AGENT'] ?? '')];
+    db()->prepare('DELETE FROM rate WHERE k=?')->execute(['login|' . client_ip()]);
     out(['ok' => 1, 'csrf' => $_SESSION['csrf'], 'user' => $u['user']]);
 }
 if (empty($_SESSION['admin'])) fail('Nao autenticado', 401);
 if ($a === 'me') out(['user' => $_SESSION['user'], 'csrf' => $_SESSION['csrf']]);
-if ($a !== 'download' && ($_SERVER['HTTP_X_CSRF'] ?? '') !== $_SESSION['csrf']) fail('Sessao invalida', 403);
+if ($a !== 'download' && !hash_equals($_SESSION['csrf'], (string)($_SERVER['HTTP_X_CSRF'] ?? ''))) fail('Sessao invalida', 403);
 
 function add_msg(int $chat, string $sender, string $type, string $body, array $meta = []): int {
     db()->prepare('INSERT INTO messages(chat_id,sender,type,body,meta,created_at) VALUES(?,?,?,?,?,?)')
@@ -60,7 +67,7 @@ case 'product_save':
         ($d['category_id'] ?? '') ? (int)$d['category_id'] : null, json_encode(array_values((array)($d['images'] ?? []))),
         ($d['stock'] ?? '') !== '' && $d['stock'] !== null ? (int)$d['stock'] : null,
         !empty($d['active']) ? 1 : 0, !empty($d['featured']) ? 1 : 0, !empty($d['made_to_order']) ? 1 : 0,
-        (string)($d['material'] ?? ''), (string)($d['ml_url'] ?? ''), (string)($d['amazon_url'] ?? ''), (string)($d['shopee_url'] ?? '')];
+        (string)($d['material'] ?? ''), https_url((string)($d['ml_url'] ?? '')), https_url((string)($d['amazon_url'] ?? '')), https_url((string)($d['shopee_url'] ?? ''))];
     if ($id) {
         $db->prepare('UPDATE products SET name=?,slug=?,description=?,price=?,old_price=?,category_id=?,images=?,stock=?,active=?,featured=?,made_to_order=?,material=?,ml_url=?,amazon_url=?,shopee_url=? WHERE id=?')
             ->execute([...$vals, $id]);
@@ -155,8 +162,8 @@ case 'chat_pix':
     if ($code) $db->prepare("UPDATE orders SET status='aguardando' WHERE code=? AND status='novo'")->execute([$code]);
     out(['id' => $id]);
 case 'chat_link':
-    $d = input(); $url = trim((string)($d['url'] ?? ''));
-    if (!preg_match('#^https://#i', $url)) fail('Informe um link https://');
+    $d = input(); $url = https_url((string)($d['url'] ?? ''));
+    if ($url === '') fail('Informe um link https:// valido');
     out(['id' => add_msg((int)$d['id'], 'admin', 'link', trim((string)($d['note'] ?? '')) ?: 'Link de pagamento', ['url' => $url, 'amount' => (float)($d['amount'] ?? 0)])]);
 case 'chat_close':
     $db->prepare('UPDATE chats SET closed=? WHERE id=?')->execute([!empty(input()['closed']) ? 1 : 0, (int)input()['id']]); out(['ok' => 1]);
@@ -180,14 +187,15 @@ case 'settings_get':
     $o = []; foreach ($db->query('SELECT k,v FROM settings') as $r) $o[$r['k']] = $r['v']; out($o);
 case 'settings_save':
     $st = $db->prepare('INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v');
-    foreach (input() as $k => $v) if (preg_match('/^[a-z_]+$/', (string)$k) && is_scalar($v)) $st->execute([$k, trim((string)$v)]);
+    foreach (input() as $k => $v) if (preg_match('/^[a-z0-9_]+$/', (string)$k) && is_scalar($v)) $st->execute([$k, trim((string)$v)]);
     out(['ok' => 1]);
 case 'password':
     $d = input();
     $st = $db->prepare('SELECT hash FROM admins WHERE id=?'); $st->execute([$_SESSION['admin']]);
     if (!password_verify((string)($d['old'] ?? ''), (string)$st->fetchColumn())) fail('Senha atual incorreta');
-    if (strlen((string)($d['new'] ?? '')) < 8) fail('A nova senha precisa de 8+ caracteres');
+    if (strlen((string)($d['new'] ?? '')) < 10) fail('A nova senha precisa de 10+ caracteres');
     $db->prepare('UPDATE admins SET hash=? WHERE id=?')->execute([password_hash($d['new'], PASSWORD_DEFAULT), $_SESSION['admin']]);
+    session_regenerate_id(true);
     out(['ok' => 1]);
 
 default:

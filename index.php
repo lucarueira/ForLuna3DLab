@@ -2,6 +2,7 @@
 require __DIR__ . '/inc/bootstrap.php';
 $name = setting('store_name', 'For Luna 3D Lab');
 $desc = setting('tagline');
+header("Content-Security-Policy: default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'");
 $v = @filemtime(__DIR__ . '/assets/app.js') ?: 1;
 ?><!doctype html>
 <html lang="pt-BR" data-theme="lua">
@@ -16,7 +17,7 @@ $v = @filemtime(__DIR__ . '/assets/app.js') ?: 1;
 <meta property="og:image" content="assets/logo.jpg">
 <link rel="icon" href="assets/favicon.png">
 <link rel="stylesheet" href="assets/style.css?v=<?= $v ?>">
-<script>try{document.documentElement.dataset.theme=localStorage.getItem('fl_theme')||'lua'}catch(e){}</script>
+<script src="assets/theme.js"></script>
 </head>
 <body>
 <div id="app"></div>

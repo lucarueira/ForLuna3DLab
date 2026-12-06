@@ -10,6 +10,7 @@ function prod_row(array $p): array {
     $p['price'] = (float)$p['price'];
     $p['old_price'] = $p['old_price'] !== null ? (float)$p['old_price'] : null;
     foreach (['active','featured','made_to_order'] as $k) $p[$k] = (int)$p[$k];
+    foreach (['ml_url','amazon_url','shopee_url'] as $k) $p[$k] = https_url((string)$p[$k]);
     return $p;
 }
 
@@ -36,6 +37,9 @@ function new_chat(string $name, string $phone): array {
 }
 
 function rate_limit(int $chat): void {
+    rate_or_fail('chat_msg', 40, 300);
+    $n = db()->prepare('SELECT COUNT(*) FROM messages WHERE chat_id=?'); $n->execute([$chat]);
+    if ((int)$n->fetchColumn() > 800) fail('Limite da conversa atingido. Fale com a loja por outro canal.', 429);
     $st = db()->prepare("SELECT COUNT(*) FROM messages WHERE chat_id=? AND sender='user' AND created_at>?");
     $st->execute([$chat, now() - 20]);
     if ((int)$st->fetchColumn() >= 10) fail('Calma! Aguarde alguns segundos.', 429);
@@ -55,12 +59,14 @@ case 'catalog':
 
 case 'chat_start':
     $in = input();
+    rate_or_fail('chat_start', 6, 600);
     $name = trim((string)($in['name'] ?? '')); $phone = trim((string)($in['phone'] ?? ''));
     if ($name === '') fail('Informe seu nome');
     $c = new_chat($name, $phone);
     out(['token' => $c['token']]);
 
 case 'chat_poll':
+    rate_or_fail('poll', 400, 300);
     $c = chat_by_token((string)($_GET['token'] ?? ''));
     $after = (int)($_GET['after'] ?? 0);
     $st = $db->prepare('SELECT id,sender,type,body,meta,created_at FROM messages WHERE chat_id=? AND id>? ORDER BY id LIMIT 100');
@@ -97,6 +103,8 @@ case 'chat_upload':
 
 case 'order_create':
     $in = input();
+    rate_or_fail('order', 10, 3600);
+    if (count((array)($in['items'] ?? [])) > 40) fail('Itens demais no carrinho');
     $name = trim((string)($in['name'] ?? '')); $phone = trim((string)($in['phone'] ?? ''));
     if ($name === '' || $phone === '') fail('Nome e WhatsApp sao obrigatorios');
     $items = []; $total = 0.0;

@@ -1,16 +1,24 @@
-Options -Indexes
+Options -Indexes -MultiViews
 DirectoryIndex index.php index.html
+ServerSignature Off
 
-# Bloqueia codigo interno e bancos
+# Forca HTTPS
 RewriteEngine On
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+# Bloqueia codigo interno, bancos, logs e arquivos de desenvolvimento
 RewriteRule ^inc/ - [F,L]
-RewriteRule ^(\.git|\.claude) - [F,L]
-RewriteRule \.(sqlite|sqlite-wal|sqlite-shm|md)$ - [F,L]
+RewriteRule (^|/)\.(?!well-known|htaccess) - [F,L]
+RewriteRule \.(sqlite|sqlite-wal|sqlite-shm|log|md|sh|cmd|bak|sql|env|ini)$ - [F,L]
 
 <IfModule mod_headers.c>
   Header always set X-Content-Type-Options "nosniff"
-  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set X-Frame-Options "DENY"
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(self)"
+  Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
 </IfModule>
 
 <IfModule mod_expires.c>
