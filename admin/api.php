@@ -10,6 +10,8 @@ session_start();
 if (!empty($_SESSION['admin'])) {
     $ua = hash('sha256', $_SERVER['HTTP_USER_AGENT'] ?? '');
     if (now() - ($_SESSION['seen'] ?? 0) > 7200 || now() - ($_SESSION['born'] ?? 0) > 43200 || ($_SESSION['ua'] ?? '') !== $ua) { $_SESSION = []; session_destroy(); fail('Sessao expirada', 401); }
+    $pv = db()->prepare('SELECT pw_ver FROM admins WHERE id=?'); $pv->execute([$_SESSION['admin']]);
+    if ((int)$pv->fetchColumn() !== (int)($_SESSION['pwv'] ?? -1)) { $_SESSION = []; session_destroy(); fail('Sessao expirada', 401); }
     $_SESSION['seen'] = now();
 }
 $a = $_GET['a'] ?? '';
@@ -17,7 +19,7 @@ $db = db();
 
 function login_ok(array $u): never {
     session_regenerate_id(true);
-    $_SESSION = ['admin' => (int)$u['id'], 'user' => $u['user'], 'csrf' => bin2hex(random_bytes(16)), 'born' => now(), 'seen' => now(), 'ua' => hash('sha256', $_SERVER['HTTP_USER_AGENT'] ?? '')];
+    $_SESSION = ['admin' => (int)$u['id'], 'user' => $u['user'], 'csrf' => bin2hex(random_bytes(16)), 'pwv' => (int)($u['pw_ver'] ?? 0), 'born' => now(), 'seen' => now(), 'ua' => hash('sha256', $_SERVER['HTTP_USER_AGENT'] ?? '')];
     db()->prepare('DELETE FROM rate WHERE k=?')->execute(['login|' . client_ip()]);
     out(['ok' => 1, 'csrf' => $_SESSION['csrf'], 'user' => $u['user']]);
 }
@@ -34,6 +36,36 @@ function send_login_code(array $u): void {
 }
 function mask_email(string $e): string { [$a, $d] = explode('@', $e) + ['', '']; return substr($a, 0, 2) . '***@' . $d; }
 
+// esqueci a senha: envia codigo de 6 digitos ao e-mail do admin (resposta sempre generica)
+if ($a === 'forgot') {
+    $email = strtolower(trim((string)(input()['email'] ?? '')));
+    if (rate_ok('forgot', 4, 3600)) {
+        $st = $db->prepare('SELECT * FROM admins WHERE lower(user)=?'); $st->execute([$email]); $u = $st->fetch();
+        if ($u && str_contains($u['user'], '@')) {
+            $code = (string)random_int(100000, 999999);
+            $db->prepare('DELETE FROM pw_resets WHERE admin_id=?')->execute([$u['id']]);
+            $db->prepare('INSERT INTO pw_resets(admin_id,hash,exp) VALUES(?,?,?)')->execute([$u['id'], hash('sha256', $code . $u['hash']), now() + 900]);
+            send_mail($u['user'], "Redefinir senha: $code", "Olá!\n\nRecebemos um pedido para redefinir a senha do painel For Luna 3D Lab.\n\nSeu código é:\n\n    $code\n\nEle vale por 15 minutos. Se não foi você, ignore este e-mail: sua senha continua a mesma.\n\nIP do pedido: " . client_ip() . "\n");
+        }
+    }
+    usleep(random_int(200000, 500000));
+    out(['ok' => 1]);
+}
+if ($a === 'reset') {
+    $in = input();
+    if (!rate_ok('reset', 10, 3600)) fail('Muitas tentativas. Aguarde e tente de novo.', 429);
+    $email = strtolower(trim((string)($in['email'] ?? ''))); $code = preg_replace('/\D/', '', (string)($in['code'] ?? '')); $new = (string)($in['password'] ?? '');
+    if (strlen($new) < 10) fail('A nova senha precisa de 10+ caracteres');
+    $st = $db->prepare('SELECT * FROM admins WHERE lower(user)=?'); $st->execute([$email]); $u = $st->fetch();
+    $r = null;
+    if ($u) { $q = $db->prepare('SELECT * FROM pw_resets WHERE admin_id=?'); $q->execute([$u['id']]); $r = $q->fetch(); }
+    if (!$u || !$r || $r['exp'] < now() || $r['tries'] >= 5) fail('Codigo invalido ou expirado. Peca um novo.', 422);
+    if (!hash_equals($r['hash'], hash('sha256', $code . $u['hash']))) { $db->prepare('UPDATE pw_resets SET tries=tries+1 WHERE id=?')->execute([$r['id']]); usleep(500000); fail('Codigo incorreto', 422); }
+    $db->prepare('UPDATE admins SET hash=?, pw_ver=pw_ver+1 WHERE id=?')->execute([password_hash($new, PASSWORD_DEFAULT), $u['id']]);
+    $db->prepare('DELETE FROM pw_resets WHERE admin_id=?')->execute([$u['id']]);
+    $db->prepare('DELETE FROM rate WHERE k LIKE ?')->execute(['login|%']);
+    out(['ok' => 1]);
+}
 if ($a === 'login') {
     $in = input();
     if (!rate_ok('login', 8, 900, false)) { sleep(2); fail('Muitas tentativas. Aguarde 15 minutos e tente de novo.', 429); }
@@ -236,7 +268,8 @@ case 'password':
     $st = $db->prepare('SELECT hash FROM admins WHERE id=?'); $st->execute([$_SESSION['admin']]);
     if (!password_verify((string)($d['old'] ?? ''), (string)$st->fetchColumn())) fail('Senha atual incorreta');
     if (strlen((string)($d['new'] ?? '')) < 10) fail('A nova senha precisa de 10+ caracteres');
-    $db->prepare('UPDATE admins SET hash=? WHERE id=?')->execute([password_hash($d['new'], PASSWORD_DEFAULT), $_SESSION['admin']]);
+    $db->prepare('UPDATE admins SET hash=?, pw_ver=pw_ver+1 WHERE id=?')->execute([password_hash($d['new'], PASSWORD_DEFAULT), $_SESSION['admin']]);
+    $_SESSION['pwv'] = (int)$db->query('SELECT pw_ver FROM admins WHERE id=' . (int)$_SESSION['admin'])->fetchColumn();
     session_regenerate_id(true);
     out(['ok' => 1]);
 

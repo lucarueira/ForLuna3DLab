@@ -49,11 +49,13 @@ function db(): PDO {
     CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY, chat_id INTEGER, sender TEXT, type TEXT DEFAULT 'text', body TEXT, meta TEXT DEFAULT '{}', created_at INTEGER);
     CREATE INDEX IF NOT EXISTS idx_msg_chat ON messages(chat_id, id);
     CREATE TABLE IF NOT EXISTS login_codes(id INTEGER PRIMARY KEY, admin_id INTEGER, hash TEXT, exp INTEGER, tries INTEGER DEFAULT 0, sent INTEGER DEFAULT 0, last_sent INTEGER DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS pw_resets(id INTEGER PRIMARY KEY, admin_id INTEGER, hash TEXT, exp INTEGER, tries INTEGER DEFAULT 0);
     CREATE TABLE IF NOT EXISTS rate(k TEXT, ts INTEGER);
     CREATE INDEX IF NOT EXISTS idx_rate ON rate(k, ts);
     CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY, code TEXT UNIQUE, chat_id INTEGER, name TEXT, phone TEXT, email TEXT, address TEXT,
       items TEXT, total REAL, shipping REAL DEFAULT 0, status TEXT DEFAULT 'novo', notes TEXT DEFAULT '', created_at INTEGER);
     ");
+    if (!in_array('pw_ver', array_column($pdo->query('PRAGMA table_info(admins)')->fetchAll(), 'name'), true)) $pdo->exec('ALTER TABLE admins ADD COLUMN pw_ver INTEGER DEFAULT 0');
     if ($new) seed($pdo);
     return $pdo;
 }
