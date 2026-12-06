@@ -1,6 +1,6 @@
 // Service worker do app de chat: guarda em cache SO os arquivos estaticos (app.css, app.js, icones).
 // Nunca intercepta a API nem dados de clientes (nada de conversas, pedidos ou imagens enviadas fica em cache).
-const V = 'fl-chat-v1';
+const V = 'fl-chat-v1-r3';
 const STATIC = /\/chat\/(app\.(css|js)|icon-\d+\.png)$/;
 
 self.addEventListener('install', e => {

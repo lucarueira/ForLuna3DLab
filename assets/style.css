@@ -283,3 +283,7 @@ div.mk-card{cursor:default}div.mk-card:hover{transform:none;box-shadow:none}
 .ab-pic img{max-width:none}
 .ab-kick{font-size:.78rem;font-weight:800;letter-spacing:.18em;color:var(--sun);margin-bottom:6px}
 @media(max-width:800px){.about2{grid-template-columns:1fr}.ab-bust{max-width:260px}}
+
+/* foco visivel para teclado (todos os temas) */
+:focus-visible{outline:3px solid var(--moon,#3da5ff);outline-offset:2px}
+.card:focus-visible,.post:focus-visible{outline-offset:3px;border-color:var(--sun)}

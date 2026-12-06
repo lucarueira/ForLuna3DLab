@@ -88,7 +88,7 @@ function layout() {
   const gal = S.posts.length ? S.posts.map(p => ({ img: p.image, title: p.title, text: p.body, date: p.created_at, go: () => openPost(p) }))
     : S.products.filter(p => pic(p)).map(p => ({ img: pic(p), title: p.name, text: brl(p.price), go: () => openProduct(p.id) }));
   const posts = gal.length ? h('section', { class: 'sec wrap', id: 'galeria' }, h('h2', {}, 'Galeria de ', h('span', { class: 'grad' }, 'trabalhos')), h('p', { class: 'sub' }, 'Peças que já saíram da nossa impressora. Gostou de alguma? Peça uma igual ou personalizada.'),
-    h('div', { class: 'posts' }, ...gal.map(g => h('article', { class: 'post', onclick: g.go }, g.img && h('img', { src: g.img, alt: g.title, loading: 'lazy' }),
+    h('div', { class: 'posts' }, ...gal.map(g => h('article', { class: 'post', tabindex: '0', role: 'button', 'aria-label': 'Abrir ' + g.title, onclick: g.go, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); g.go(); } } }, g.img && h('img', { src: g.img, alt: g.title, loading: 'lazy' }),
       h('div', { class: 'bd' }, g.date && h('time', {}, new Date(g.date * 1000).toLocaleDateString('pt-BR')), h('h3', {}, g.title), h('p', {}, g.text.length > 140 ? g.text.slice(0, 140) + '…' : g.text)))))) : null;
   const about = h('section', { class: 'sec wrap', id: 'sobre' }, h('div', { class: 'about2' },
     h('div', { class: 'ab-pic' }, h('div', { class: 'ab-bust' }, h('img', { src: 'assets/criador.webp?v=1', alt: 'Lucas, criador da ' + s.store_name, loading: 'lazy' })),
@@ -124,7 +124,7 @@ function renderProducts() {
 function card(p) {
   const cat = S.cats.find(c => c.id == p.category_id);
   const out = p.stock !== null && p.stock <= 0 && !p.made_to_order;
-  return h('div', { class: 'card', onclick: () => openProduct(p.id) },
+  return h('div', { class: 'card', tabindex: '0', role: 'button', 'aria-label': 'Ver ' + p.name, onclick: () => openProduct(p.id), onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openProduct(p.id); } } },
     p.featured ? h('span', { class: 'badge' }, '★ Destaque') : (p.old_price > p.price ? h('span', { class: 'badge' }, `-${Math.round((1 - p.price / p.old_price) * 100)}%`) : null),
     p.made_to_order ? h('span', { class: 'badge b2' }, 'Sob encomenda') : null,
     h('div', { class: 'pic' }, pic(p) ? h('img', { src: pic(p), alt: p.name, loading: 'lazy' }) : icon('impressora', 'ph')),
