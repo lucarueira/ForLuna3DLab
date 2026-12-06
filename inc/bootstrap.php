@@ -158,6 +158,8 @@ function save_image(array $file, string $dir = '', int $max = 1600, bool $mark =
     if (($file['error'] ?? 1) !== UPLOAD_ERR_OK) fail('Falha no upload');
     if ($file['size'] > 12 * 1024 * 1024) fail('Imagem muito grande (max 12MB)');
     $mime = (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
+    $gi = @getimagesize($file['tmp_name']);
+    if (!$gi || $gi[0] < 1 || $gi[1] < 1 || $gi[0] * $gi[1] > 36000000) fail('Imagem invalida ou grande demais (max 36 megapixels)');
     $src = match ($mime) {
         'image/jpeg' => @imagecreatefromjpeg($file['tmp_name']),
         'image/png' => @imagecreatefrompng($file['tmp_name']),
@@ -208,11 +210,13 @@ function https_url(string $u): string { $u = trim($u); return preg_match('#^http
 
 // ---------- E-mail (SMTP se existir DATA/mail.json, senao mail() do servidor) ----------
 function send_mail(string $to, string $subject, string $text): bool {
+    $to = trim($to);
+    if (!filter_var($to, FILTER_VALIDATE_EMAIL)) { error_log('send_mail: destinatario invalido'); return false; } // recusa CR/LF e lixo
     if ($log = getenv('FORLUNA_MAILLOG')) { file_put_contents($log, $subject . "
 " . $text, FILE_APPEND); return true; } // teste local
     $cfgFile = DATA . '/mail.json';
     $cfg = is_file($cfgFile) ? (json_decode((string)file_get_contents($cfgFile), true) ?: []) : [];
-    $from = $cfg['from'] ?? 'verifica@forluna3dlab.com.br';
+    $from = filter_var((string)($cfg['from'] ?? ''), FILTER_VALIDATE_EMAIL) ?: 'verifica@forluna3dlab.com.br';
     $name = 'For Luna 3D Lab';
     $head = "From: =?UTF-8?B?" . base64_encode($name) . "?= <$from>\r\nReply-To: $from\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\nX-Mailer: ForLuna";
     $subj = '=?UTF-8?B?' . base64_encode($subject) . '?=';
@@ -225,7 +229,7 @@ function send_mail(string $to, string $subject, string $text): bool {
     $rd = function () use ($s) { $o = ''; while (($l = fgets($s, 515)) !== false) { $o .= $l; if (strlen($l) < 4 || $l[3] === ' ') break; } return $o; };
     $cmd = function (string $c, string $ok) use ($s, $rd) { fwrite($s, $c . "\r\n"); return str_starts_with($rd(), $ok); };
     $rd();
-    $good = $cmd('EHLO forluna', '250') && $cmd('AUTH LOGIN', '334') && $cmd(base64_encode($cfg['user'] ?? $from), '334') && $cmd(base64_encode($cfg['pass']), '235')
+    $good = $cmd('EHLO forluna', '250') && $cmd('AUTH LOGIN', '334') && $cmd(base64_encode(preg_replace('/[\r\n]/', '', (string)($cfg['user'] ?? $from))), '334') && $cmd(base64_encode(preg_replace('/[\r\n]/', '', (string)$cfg['pass'])), '235')
         && $cmd("MAIL FROM:<$from>", '250') && $cmd("RCPT TO:<$to>", '250') && $cmd('DATA', '354');
     if ($good) { fwrite($s, "To: <$to>\r\nSubject: $subj\r\nDate: " . date('r') . "\r\n$head\r\n\r\n" . $body . "\r\n.\r\n"); $good = str_starts_with($rd(), '250'); }
     @fwrite($s, "QUIT\r\n"); fclose($s);

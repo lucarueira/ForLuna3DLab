@@ -8,7 +8,7 @@ if (!function_exists('erp_q')) { // helpers do ERP (iguais aos de admin/erp.php)
     function erp_q(string $sql, array $p = []): array { $st = db()->prepare($sql); $st->execute($p); return $st->fetchAll(); }
     function erp_one(string $sql, array $p = []): ?array { $st = db()->prepare($sql); $st->execute($p); return $st->fetch() ?: null; }
     function erp_val(string $sql, array $p = []) { $st = db()->prepare($sql); $st->execute($p); return $st->fetchColumn(); }
-    function erp_date(?string $s, string $def): string { return ($s && preg_match('/^\d{4}-\d{2}-\d{2}$/', $s)) ? $s : $def; }
+    function erp_date(?string $s, string $def): string { return ($s && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $s, $m) && checkdate((int)$m[2], (int)$m[3], (int)$m[1])) ? $s : $def; }
 }
 
 function mr_load(): void {
@@ -62,7 +62,7 @@ function monthly_report_build(string $month): array {
     } catch (Throwable $e) { error_log('mr goals: ' . $e->getMessage()); }
 
     // vendas por canal e top produtos
-    $paid = "status IN ('pago','producao','enviado','entregue') AND COALESCE(paid_at, created_at) BETWEEN ? AND ?";
+    $paid = "status IN ('pago','producao','enviado','entregue') AND created_at BETWEEN ? AND ?"; // mesma data-base do Financeiro/Lucro
     $ch = erp_q("SELECT COALESCE(NULLIF(channel,''),'site') c, COUNT(*) n, SUM(total+COALESCE(shipping,0)) v FROM orders WHERE $paid GROUP BY c ORDER BY v DESC", [$t0, $t1]);
     if ($ch) { $L[] = ''; $L[] = 'VENDAS POR CANAL'; foreach ($ch as $r) $L[] = ' - ' . $r['c'] . ': ' . $r['n'] . ' pedido(s), ' . $a((float)$r['v']); }
     $prod = [];
@@ -107,13 +107,28 @@ function monthly_report_send(string $month, bool $force = false): bool {
     return $ok;
 }
 
+/** Mes (AAAA-MM) cujo relatorio deve sair agora, ou null. Funcao pura (testavel): ultimo dia do mes a partir das 20h => mes atual; dias 1-3 => mes anterior. */
+function monthly_report_due(int $now): ?string {
+    $isLast = date('Y-m-d', $now) === date('Y-m-t', $now);
+    if ($isLast && (int)date('G', $now) >= 20) return date('Y-m', $now);
+    if ((int)date('j', $now) <= 3) return date('Y-m', strtotime('first day of last month', $now));
+    return null;
+}
+
 /** Decide se e hora de enviar; barato (1 consulta) e seguro para chamar em toda requisicao. */
 function monthly_report_maybe(): void {
-    $now = time(); $day = (int)date('j', $now); $isLast = date('Y-m-d', $now) === date('Y-m-t', $now);
-    if ($isLast && (int)date('G', $now) >= 20) $month = date('Y-m', $now);
-    elseif ($day <= 3) $month = date('Y-m', strtotime('first day of last month', $now));
-    else return;
+    // garante cedo (1o acesso a loja apos o deploy) as colunas do registro de vendas/estoque, antes de qualquer mudanca de status
+    require_once __DIR__ . '/sales.php'; sale_schema();
+    $now = time(); $month = monthly_report_due($now);
+    if ($month === null) return;
     if (setting('report_sent_' . $month) !== '') return;
+    // mes anterior sem nenhuma venda nem conversa (loja nova): nao envia relatorio vazio
+    if ($month !== date('Y-m', $now)) {
+        $a = strtotime($month . '-01 00:00:00'); $b = strtotime(date('Y-m-t', $a) . ' 23:59:59');
+        $st = db()->prepare('SELECT (SELECT COUNT(*) FROM orders WHERE created_at BETWEEN ? AND ?) + (SELECT COUNT(*) FROM chats WHERE created_at BETWEEN ? AND ?)');
+        $st->execute([$a, $b, $a, $b]);
+        if ((int)$st->fetchColumn() === 0) { db()->prepare('INSERT OR IGNORE INTO settings(k,v) VALUES(?,?)')->execute(['report_sent_' . $month, 'skip']); return; }
+    }
     register_shutdown_function(function () use ($month) {
         if (function_exists('fastcgi_finish_request')) @fastcgi_finish_request(); elseif (function_exists('litespeed_finish_request')) @litespeed_finish_request();
         try { monthly_report_send($month); } catch (Throwable $e) { error_log('monthly_report_maybe: ' . $e); }
@@ -124,10 +139,9 @@ function monthly_report_maybe(): void {
 if (PHP_SAPI === 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
     require_once __DIR__ . '/bootstrap.php';
     $force = in_array('--force', $argv, true);
-    $month = null; foreach ($argv as $x) if (preg_match('/^\d{4}-\d{2}$/', $x)) $month = $x;
+    $month = null; foreach ($argv as $x) if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $x)) $month = $x;
     if ($month) { echo monthly_report_send($month, $force) ? "Relatório de $month enviado.\n" : "Nada enviado (já enviado ou falha).\n"; exit; }
-    $now = time(); $isLast = date('Y-m-d', $now) === date('Y-m-t', $now);
-    $month = ($isLast || $force) ? date('Y-m', $now) : (((int)date('j', $now) <= 3) ? date('Y-m', strtotime('first day of last month', $now)) : null);
+    $month = $force ? date('Y-m') : monthly_report_due(time());
     if (!$month) { echo "Hoje não é fim de mês.\n"; exit; }
     echo monthly_report_send($month, $force) ? "Relatório de $month enviado.\n" : "Nada enviado (já enviado ou falha).\n";
 }

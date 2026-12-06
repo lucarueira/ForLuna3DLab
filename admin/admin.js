@@ -49,16 +49,18 @@
     const close = () => { ov.remove(); document.removeEventListener('keydown', esc); onclose && onclose(); };
     const esc = e => { if (e.key === 'Escape') close(); };
     const ov = h('div', { class: 'ov', onmousedown: e => { if (e.target === ov) close(); } },
-      h('div', { class: 'modal' + (wide ? ' wide' : '') }, h('div', { class: 'mh' }, h('h2', {}, title), h('button', { class: 'x', onclick: close }, '✕')),
+      h('div', { class: 'modal' + (wide ? ' wide' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('div', { class: 'mh' }, h('h2', {}, title), h('button', { class: 'x', 'aria-label': 'Fechar', onclick: close }, '✕')),
         h('div', { class: 'mb' }, body), buttons.length ? h('div', { class: 'mf' }, ...buttons) : null));
     document.addEventListener('keydown', esc); document.body.append(ov);
     return { close, el: ov };
   }
   const ask = msg => Promise.resolve(confirm(msg));
+  // imagem que nao carrega (arquivo removido): troca por um icone neutro em vez do icone de imagem quebrada
+  document.addEventListener('error', e => { const im = e.target; if (!im || im.tagName !== 'IMG' || im.dataset.fb) return; im.dataset.fb = '1'; im.src = '../assets/icons/impressora.png'; im.style.objectFit = 'contain'; }, true);
 
   // ---------- notificacoes ----------
   let blink = null;
-  function beep() { try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 820; g.gain.value = .06; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + .15); } catch (e) {} }
+  function beep() { if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return; try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 820; g.gain.value = .06; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + .15); } catch (e) {} }
   function setTitle() { document.title = (S.unread ? `(${S.unread}) ` : '') + TITLE; }
   function notify() {
     beep(); clearInterval(blink); let n = 0;

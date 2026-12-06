@@ -274,3 +274,12 @@ div.mk-card{cursor:default}div.mk-card:hover{transform:none;box-shadow:none}
   .sc span{justify-content:flex-start}
 }
 .card .pic img.ph,.sc img.ph{object-fit:contain}
+
+/* Sobre o criador: busto */
+.about2{grid-template-columns:380px 1fr}
+.ab-bust{position:relative;width:100%;max-width:360px;margin:auto}
+.ab-bust::before{content:"";position:absolute;inset:6% 0 0;border-radius:50%;background:radial-gradient(closest-side,rgba(255,157,28,.38),rgba(61,165,255,.22) 55%,transparent 72%);filter:blur(10px)}
+.ab-bust img{position:relative;width:100%;height:auto;filter:drop-shadow(0 18px 28px rgba(0,0,0,.55))}
+.ab-pic img{max-width:none}
+.ab-kick{font-size:.78rem;font-weight:800;letter-spacing:.18em;color:var(--sun);margin-bottom:6px}
+@media(max-width:800px){.about2{grid-template-columns:1fr}.ab-bust{max-width:260px}}

@@ -158,7 +158,7 @@ function prof_panel(array $cfg, string $from, string $to, string $source): array
         $ch = $cfg['channels'][$o['channel'] ?: 'site'] ?? $cfg['channels']['site']; $f = (float)$ch['fee_pct']; $F = (float)$ch['fixed_fee'];
         $oi = 0.0; $oc = 0.0; $ofee = 0.0;
         foreach (json_decode($o['items'] ?: '[]', true) ?: [] as $it) {
-            $q = max(1, (int)($it['qty'] ?? 1)); $rev = (float)$it['price'] * $q; $pid = (int)($it['id'] ?? 0); $u = $unitOf($pid);
+            $q = max(1, (int)($it['qty'] ?? 1)); $rev = (float)($it['price'] ?? 0) * $q; $pid = (int)($it['id'] ?? 0); $u = $unitOf($pid);
             $cost = ($u ?? 0) * $q; $fee = $rev * $f / 100 + $F * $q; $tx = $rev * $tax / 100;
             $oi += $rev; $oc += $cost; $ofee += $fee; $units += $q;
             $key = $pid ?: ('n:' . ($it['name'] ?? '?'));

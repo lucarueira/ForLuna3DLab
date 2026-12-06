@@ -160,3 +160,5 @@ textarea{resize:vertical;min-height:70px}
 .toast.err{border-color:var(--bad)}
 
 .forgot{display:block;text-align:center;margin-top:12px;color:var(--mut);font-size:.88rem;text-decoration:none}.forgot:hover{color:var(--sun)}
+/* revisao: colunas do grid nao podem crescer pelo conteudo (texto nowrap estourava a tela) */
+.cols>*,.row2>*,.row3>*{min-width:0}

@@ -18,7 +18,7 @@ function erp_q(string $sql, array $p = []): array { $st = db()->prepare($sql); $
 function erp_one(string $sql, array $p = []): ?array { $st = db()->prepare($sql); $st->execute($p); return $st->fetch() ?: null; }
 function erp_val(string $sql, array $p = []) { $st = db()->prepare($sql); $st->execute($p); return $st->fetchColumn(); }
 function erp_in(): array { return input(); }
-function erp_date(?string $s, string $def): string { return ($s && preg_match('/^\d{4}-\d{2}-\d{2}$/', $s)) ? $s : $def; }
+function erp_date(?string $s, string $def): string { return ($s && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $s, $m) && checkdate((int)$m[2], (int)$m[3], (int)$m[1])) ? $s : $def; }
 function erp_ckey(string $name, string $phone, string $email): string {
     $d = preg_replace('/\D/', '', $phone);
     if (strlen($d) >= 8) return 'p' . substr($d, -11);
@@ -107,7 +107,7 @@ function erp_order_upsert(array $d): array {
     foreach ($d['items'] as $it) {
         $q = max(1, (int)($it['qty'] ?? 1)); $pr = round((float)($it['price'] ?? 0), 2);
         $pid = (int)($it['id'] ?? 0) ?: erp_find_product($channel, (string)($it['sku'] ?? ''), (string)($it['name'] ?? ''));
-        $items[] = ['id' => $pid, 'name' => mb_substr((string)$it['name'], 0, 140), 'sku' => (string)($it['sku'] ?? ''), 'price' => $pr, 'qty' => $q]; $total += $pr * $q;
+        $items[] = ['id' => $pid, 'name' => mb_substr((string)($it['name'] ?? '') ?: 'Item', 0, 140), 'sku' => (string)($it['sku'] ?? ''), 'price' => $pr, 'qty' => $q]; $total += $pr * $q;
     }
     if (!$items) throw new RuntimeException('Pedido sem itens');
     $rec = $d['recipient'] ?? null;
@@ -247,7 +247,7 @@ case 'fin_save':
         for ($i = 0; $i < $n; $i++) {
             $row = $v;
             if ($n > 1) {
-                $dt = new DateTime($date); $day = min(28, (int)$dt->format('d')); $dt->setDate((int)$dt->format('Y'), (int)$dt->format('m'), 1)->modify("+$i month")->setDate((int)$dt->format('Y'), (int)$dt->format('m'), $day);
+                $dt = new DateTime($date); $day = (int)$dt->format('d'); $dt->setDate((int)$dt->format('Y'), (int)$dt->format('m'), 1)->modify("+$i month"); $dt->setDate((int)$dt->format('Y'), (int)$dt->format('m'), min($day, (int)$dt->format('t')));
                 $row[2] = mb_substr(trim((string)($d['description'] ?? '')) . ' (' . ($i + 1) . '/' . $n . ')', 0, 200);
                 $row[4] = $dt->format('Y-m-d'); $row[5] = $i ? $dt->format('Y-m-d') : $due; $row[6] = $i ? 0 : $v[6]; $row[9] = '';
             }
@@ -261,7 +261,7 @@ case 'fin_toggle':
     $id = (int)(erp_in()['id'] ?? 0); db()->prepare('UPDATE fin_entries SET paid=1-paid WHERE id=?')->execute([$id]); erp_audit('fin_toggle', (string)$id); out(['ok' => 1]);
 
 case 'fin_summary':
-    $m = preg_match('/^\d{4}-\d{2}$/', $_GET['month'] ?? '') ? $_GET['month'] : date('Y-m');
+    $m = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $_GET['month'] ?? '') ? $_GET['month'] : date('Y-m');
     $sum = fn($t, $paid, $extra = '', $p = []) => (float)erp_val("SELECT COALESCE(SUM(amount),0) FROM fin_entries WHERE type=? AND paid=? $extra", [$t, $paid, ...$p]);
     $rec = $sum('receita', 1, "AND substr(date,1,7)=?", [$m]); $des = $sum('despesa', 1, "AND substr(date,1,7)=?", [$m]);
     $today = date('Y-m-d');
@@ -292,11 +292,11 @@ case 'fin_totals': // venda, gasto e lucro do periodo (+ comparacao com o period
     }
     out(['cur' => $cur, 'prev' => $prev, 'source' => $src]);
 case 'fin_goal': // meta do mes + progresso/projecao/acoes + historico
-    $m = preg_match('/^\d{4}-\d{2}$/', $_GET['month'] ?? '') ? $_GET['month'] : date('Y-m');
+    $m = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $_GET['month'] ?? '') ? $_GET['month'] : date('Y-m');
     $src = ($_GET['source'] ?? '') === 'lancado' ? 'lancado' : 'estimado';
     $r = fin_goal_calc($m, $src); $r['history'] = fin_goal_history($src); out($r);
 case 'fin_goal_save':
-    $d = erp_in(); $m = preg_match('/^\d{4}-\d{2}$/', (string)($d['month'] ?? '')) ? $d['month'] : date('Y-m');
+    $d = erp_in(); $m = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string)($d['month'] ?? '')) ? $d['month'] : date('Y-m');
     $g = prof_n($d['profit_goal'] ?? 0, 0, 100000000, 0); $s = prof_n($d['sales_goal'] ?? 0, 0, 100000000, 0); $o = (int)prof_n($d['orders_goal'] ?? 0, 0, 1000000, 0);
     db()->prepare('INSERT INTO fin_goals(month,profit_goal,sales_goal,orders_goal,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(month) DO UPDATE SET profit_goal=excluded.profit_goal, sales_goal=excluded.sales_goal, orders_goal=excluded.orders_goal, updated_at=excluded.updated_at')
         ->execute([$m, $g, $s, $o, time()]);
@@ -315,7 +315,7 @@ case 'fin_recurring':
     $n = 0; $cur = date('Y-m'); $today = (int)date('d');
     foreach (erp_q("SELECT * FROM fin_entries WHERE recurring='mensal' AND parent_id IS NULL AND substr(date,1,7)<?", [$cur]) as $e) {
         if (erp_val('SELECT 1 FROM fin_entries WHERE parent_id=? AND substr(date,1,7)=?', [$e['id'], $cur])) continue;
-        $day = min(28, (int)substr($e['date'], 8, 2));
+        $day = min((int)substr($e['date'], 8, 2), (int)date('t'));
         db()->prepare('INSERT INTO fin_entries(type,category,description,amount,date,due_date,paid,method,recurring,parent_id,created_at) VALUES(?,?,?,?,?,?,0,?,?,?,?)')
             ->execute([$e['type'], $e['category'], $e['description'], $e['amount'], sprintf('%s-%02d', $cur, $day), sprintf('%s-%02d', $cur, $day), $e['method'], '', $e['id'], time()]); $n++;
     }
@@ -372,7 +372,11 @@ case 'rep_export':
 
 case 'rep_backup':
     $tmp = DATA . '/backup_' . bin2hex(random_bytes(4)) . '.sqlite';
-    db()->exec("VACUUM INTO '" . str_replace("'", "''", $tmp) . "'");
+    // conexao propria: VACUUM INTO falha ("SQL statements in progress") se a conexao principal tiver algum cursor aberto
+    $bk = new PDO('sqlite:' . DATA . '/loja.sqlite'); $bk->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION); $bk->exec('PRAGMA busy_timeout=5000');
+    try { $bk->exec("VACUUM INTO '" . str_replace("'", "''", $tmp) . "'"); }
+    catch (Throwable $e) { @unlink($tmp); error_log('backup: ' . $e->getMessage()); fail('Nao foi possivel gerar o backup agora. Tente de novo.', 500); }
+    unset($bk);
     erp_audit('backup', 'download do banco');
     header('Content-Type: application/octet-stream');
     header('Content-Disposition: attachment; filename="forluna-backup-' . date('Ymd-His') . '.sqlite"');
@@ -439,7 +443,7 @@ case 'inv_pending': // pedidos em producao sem baixa de insumos
         foreach ($o['items'] as $it) {
             $rs = erp_q('SELECT r.grams, s.name FROM recipes r JOIN supplies s ON s.id=r.supply_id WHERE r.product_id=?', [(int)($it['id'] ?? 0)]);
             if (!$rs) $miss++;
-            foreach ($rs as $r) $use[] = $r['name'] . ': ' . round($r['grams'] * $it['qty']) . 'g';
+            foreach ($rs as $r) $use[] = $r['name'] . ': ' . round($r['grams'] * max(1, (int)($it['qty'] ?? 1))) . 'g';
         }
         $o['use'] = $use; $o['missing'] = $miss;
     }
@@ -452,7 +456,7 @@ case 'inv_consume':
         $rs = erp_q('SELECT * FROM recipes WHERE product_id=?', [(int)($it['id'] ?? 0)]);
         if (!$rs) { $warn[] = $it['name']; continue; }
         foreach ($rs as $r) {
-            $g = $r['grams'] * $it['qty'];
+            $g = $r['grams'] * max(1, (int)($it['qty'] ?? 1));
             db()->prepare('UPDATE supplies SET qty_g=MAX(0,qty_g-?) WHERE id=?')->execute([$g, $r['supply_id']]);
             db()->prepare("INSERT INTO supply_moves(supply_id,kind,qty_g,note,order_id,created_at) VALUES(?,'saida',?,?,?,?)")->execute([$r['supply_id'], $g, 'Producao ' . $o['code'], $o['id'], time()]); $n++;
         }

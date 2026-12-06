@@ -230,7 +230,7 @@ case 'plan_task_save':
     $d = input(); $id = (int)($d['id'] ?? 0);
     $title = pl_str($d['title'] ?? '', 120); if ($title === '') fail('Informe o titulo do afazer');
     $prio = in_array($d['prio'] ?? '', PL_PRIO, true) ? $d['prio'] : 'media';
-    $rep = in_array($d['repeat'] ?? '', PL_REPEAT, true) ? $d['repeat'] : '';
+    $rep = in_array($d['repeat'] ?? '', PL_REPEAT, true) ? (string)($d['repeat'] ?? '') : '';
     $days = [];
     foreach (explode(',', (string)($d['repeat_days'] ?? '')) as $x) { $x = (int)$x; if ($x >= 1 && $x <= 7) $days[$x] = $x; }
     if ($rep === 'dias' && !$days) fail('Escolha ao menos um dia da semana');

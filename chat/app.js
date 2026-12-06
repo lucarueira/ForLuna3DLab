@@ -63,7 +63,7 @@ function preview(c) {
     case 'pix': return '⚡ Cobrança Pix';
     case 'link': return '💳 Link de pagamento';
     case 'order': return '🛒 ' + b;
-    case 'paid': return '✅ ' + b;
+    case 'paid': return /^\s*✅/.test(b) ? b : '✅ ' + b;
     default: return b || 'Nova conversa';
   }
 }

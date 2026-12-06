@@ -3,6 +3,8 @@
 require dirname(__DIR__) . '/inc/bootstrap.php';
 
 header('Cache-Control: no-store');
+ini_set('session.use_strict_mode', '1');
+ini_set('session.gc_maxlifetime', '43200');
 session_name('flsess');
 session_set_cookie_params(['httponly' => true, 'samesite' => 'Strict', 'secure' => !empty($_SERVER['HTTPS']), 'path' => '/']);
 session_start();
@@ -16,6 +18,8 @@ if (empty($_SESSION['admin']) && preg_match('/^[a-f0-9]{48}$/', $appTok)) {
     if ($ar = $aq->fetch()) {
         $_SESSION = ['admin' => (int)$ar['id'], 'user' => $ar['user'], 'scope' => 'chat', 'csrf' => substr(hash_hmac('sha256', 'csrf', $appTok), 0, 32),
             'pwv' => (int)$ar['pw_ver'], 'born' => now(), 'seen' => now(), 'ua' => hash('sha256', $_SERVER['HTTP_USER_AGENT'] ?? '')];
+        // escopo restrito vale so nesta requisicao: nunca persistir em flsess (label.php e outros leem a sessao PHP direto)
+        register_shutdown_function(static function () { $_SESSION = []; });
         // janela deslizante: renova a validade no maximo 1x por hora
         if (now() - (int)$ar['last_seen'] > 3600) db()->prepare('UPDATE app_sessions SET last_seen=?, exp=? WHERE id=?')->execute([now(), now() + ($ar['remember'] ? 2592000 : 86400), $ar['sid']]);
     }
@@ -24,8 +28,8 @@ if (empty($_SESSION['admin']) && preg_match('/^[a-f0-9]{48}$/', $appTok)) {
 if (!empty($_SESSION['admin'])) {
     $ua = hash('sha256', $_SERVER['HTTP_USER_AGENT'] ?? '');
     if (now() - ($_SESSION['seen'] ?? 0) > 7200 || now() - ($_SESSION['born'] ?? 0) > 43200 || ($_SESSION['ua'] ?? '') !== $ua) { $_SESSION = []; session_destroy(); fail('Sessao expirada', 401); }
-    $pv = db()->prepare('SELECT pw_ver FROM admins WHERE id=?'); $pv->execute([$_SESSION['admin']]);
-    if ((int)$pv->fetchColumn() !== (int)($_SESSION['pwv'] ?? -1)) { $_SESSION = []; session_destroy(); fail('Sessao expirada', 401); }
+    $pv = db()->prepare('SELECT pw_ver FROM admins WHERE id=?'); $pv->execute([$_SESSION['admin']]); $pvv = (int)$pv->fetchColumn(); $pv->closeCursor();
+    if ($pvv !== (int)($_SESSION['pwv'] ?? -1)) { $_SESSION = []; session_destroy(); fail('Sessao expirada', 401); }
     $_SESSION['seen'] = now();
 }
 $a = $_GET['a'] ?? '';
@@ -85,9 +89,12 @@ if ($a === 'login') {
     if (!rate_ok('login', 8, 900, false)) { sleep(2); fail('Muitas tentativas. Aguarde 15 minutos e tente de novo.', 429); }
     $st = $db->prepare('SELECT * FROM admins WHERE lower(user)=lower(?)'); $st->execute([trim((string)($in['user'] ?? ''))]);
     $u = $st->fetch();
-    if (!$u || !password_verify((string)($in['pass'] ?? ''), $u['hash'])) { rate_ok('login', 8, 900); usleep(600000); fail('E-mail ou senha invalidos', 401); }
+    // hash fixo (descartavel) para gastar o mesmo tempo quando o usuario nao existe
+    $okPass = password_verify((string)($in['pass'] ?? ''), $u ? $u['hash'] : '$2y$10$G4hq7VJL8b7m3zfUuX.hbOFX30cTvfwTbqBIeCAugMvYJRBLQATbK') && $u;
+    if (!$okPass) { rate_ok('login', 8, 900); usleep(600000); fail('E-mail ou senha invalidos', 401); }
     // 2FA por e-mail (desliga so via SSH: criar o arquivo forluna-data/disable_2fa)
     if (is_file(DATA . '/disable_2fa') || !str_contains($u['user'], '@')) login_ok($u);
+    if (!rate_ok('logincode', 10, 3600)) fail('Muitos codigos solicitados. Aguarde um pouco.', 429);
     session_regenerate_id(true);
     $_SESSION = ['pending' => (int)$u['id']];
     send_login_code($u);
@@ -161,6 +168,7 @@ function add_msg(int $chat, string $sender, string $type, string $body, array $m
 function del_upload(?string $url): void {
     if ($url && str_starts_with($url, 'uploads/') && !str_contains($url, '..')) @unlink(ROOT . '/' . $url);
 }
+function SECRET_SETTINGS_RE(string $k): bool { return (bool)preg_match('/^(ml_(client_secret|access_token|refresh_token|state|expires_at|user_id)|smtp_.*|.*_secret|.*_password)$/', $k); }
 function msg_out(array $m): array { $m['meta'] = json_decode($m['meta'] ?: '{}', true) ?: new stdClass(); return $m; }
 
 switch ($a) {
@@ -295,7 +303,7 @@ case 'chat_link':
     if ($url === '') fail('Informe um link https:// valido');
     out(['id' => add_msg((int)$d['id'], 'admin', 'link', trim((string)($d['note'] ?? '')) ?: 'Link de pagamento', ['url' => $url, 'amount' => (float)($d['amount'] ?? 0)])]);
 case 'chat_close':
-    $db->prepare('UPDATE chats SET closed=? WHERE id=?')->execute([!empty(input()['closed']) ? 1 : 0, (int)input()['id']]); out(['ok' => 1]);
+    $db->prepare('UPDATE chats SET closed=? WHERE id=?')->execute([!empty(input()['closed']) ? 1 : 0, (int)(input()['id'] ?? 0)]); out(['ok' => 1]);
 case 'chat_delete':
     $id = (int)(input()['id'] ?? 0);
     $db->prepare('DELETE FROM messages WHERE chat_id=?')->execute([$id]);
@@ -308,15 +316,23 @@ case 'download':
     $f = DATA . '/files/' . basename($m['file'] ?? '');
     if (!$m || !is_file($f)) fail('Arquivo nao encontrado', 404);
     header('Content-Type: application/octet-stream');
-    header('Content-Disposition: attachment; filename="' . str_replace('"', '', $m['name']) . '"');
+    header('Content-Disposition: attachment; filename="' . (preg_replace('/[\x00-\x1F\x7F"\\\\\/]/', '', (string)$m['name']) ?: 'arquivo') . '"');
     header('Content-Length: ' . filesize($f)); readfile($f); exit;
 
 // ---------- configuracoes ----------
 case 'settings_get':
-    $o = []; foreach ($db->query('SELECT k,v FROM settings') as $r) $o[$r['k']] = $r['v']; out($o);
+    // segredos das integracoes nunca voltam para o navegador (ficam so no servidor, via modulo Canais)
+    $o = []; foreach ($db->query('SELECT k,v FROM settings') as $r) if (!SECRET_SETTINGS_RE($r['k'])) $o[$r['k']] = $r['v']; out($o);
 case 'settings_save':
     $st = $db->prepare('INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v');
-    foreach (input() as $k => $v) if (preg_match('/^[a-z0-9_]+$/', (string)$k) && is_scalar($v)) $st->execute([$k, (str_ends_with((string)$k, '_store') || $k === 'site_url') ? https_url((string)$v) : ($k === 'notify_email' ? (filter_var(trim((string)$v), FILTER_VALIDATE_EMAIL) ?: '') : trim((string)$v))]);
+    foreach (input() as $k => $v) {
+        if (!preg_match('/^[a-z0-9_]+$/', (string)$k) || !is_scalar($v)) continue;
+        if (SECRET_SETTINGS_RE((string)$k) || str_starts_with((string)$k, 'report_sent_')) continue; // gerenciados so pelo servidor
+        $v = trim((string)$v);
+        if (str_ends_with((string)$k, '_store') || $k === 'site_url') $v = https_url($v);
+        elseif (str_ends_with((string)$k, '_email')) $v = filter_var($v, FILTER_VALIDATE_EMAIL) ?: '';
+        $st->execute([$k, $v]);
+    }
     out(['ok' => 1]);
 case 'password':
     $d = input();

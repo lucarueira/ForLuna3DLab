@@ -91,6 +91,9 @@ case 'chat_send':
 case 'chat_upload':
     $c = chat_by_token((string)($_POST['token'] ?? ''));
     rate_limit((int)$c['id']);
+    rate_or_fail('chat_up', 8, 600);
+    $nf = $db->prepare("SELECT COUNT(*) FROM messages WHERE chat_id=? AND sender='user' AND type IN ('image','file')"); $nf->execute([$c['id']]);
+    if ((int)$nf->fetchColumn() >= 15) fail('Limite de anexos desta conversa atingido. Fale com a loja por outro canal.', 429);
     $f = $_FILES['file'] ?? null;
     if (!$f || $f['error'] !== UPLOAD_ERR_OK) fail('Falha no upload');
     $ext = strtolower(pathinfo($f['name'], PATHINFO_EXTENSION));
@@ -114,7 +117,10 @@ case 'order_create':
     $name = trim((string)($in['name'] ?? '')); $phone = trim((string)($in['phone'] ?? ''));
     if ($name === '' || $phone === '') fail('Nome e WhatsApp sao obrigatorios');
     $items = []; $total = 0.0;
-    foreach ((array)($in['items'] ?? []) as $it) {
+    $want = [];
+    foreach ((array)($in['items'] ?? []) as $it) { $pid = (int)($it['id'] ?? 0); if ($pid > 0) $want[$pid] = min(99, ($want[$pid] ?? 0) + max(1, (int)($it['qty'] ?? 1))); }
+    foreach ($want as $pid => $wq) {
+        $it = ['id' => $pid, 'qty' => $wq];
         $st = $db->prepare('SELECT * FROM products WHERE id=? AND active=1'); $st->execute([(int)($it['id'] ?? 0)]);
         $p = $st->fetch(); if (!$p) continue;
         $q = max(1, min(99, (int)($it['qty'] ?? 1)));

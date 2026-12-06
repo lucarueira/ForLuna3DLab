@@ -67,7 +67,8 @@
     g.font = '11px system-ui'; g.fillStyle = '#9aa6d1'; g.strokeStyle = 'rgba(154,166,209,.18)'; g.textAlign = 'right';
     for (let i = 0; i <= 4; i++) { const y = T + ph - ph * i / 4; g.beginPath(); g.moveTo(L, y); g.lineTo(W - 8, y); g.stroke(); g.fillText(Math.round(mx * i / 4).toLocaleString('pt-BR'), L - 6, y + 4); }
     const n = labels.length, step = pw / Math.max(1, n); g.textAlign = 'center';
-    labels.forEach((l, i) => { if (n <= 14 || i % Math.ceil(n / 12) === 0) g.fillText(l, L + step * i + step / 2, H - 8); });
+    const stride = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(pw / 48))));
+    labels.forEach((l, i) => { if (i % stride === 0) g.fillText(l, L + step * i + step / 2, H - 8); });
     if (line) {
       series.forEach(s => { g.strokeStyle = s.color; g.lineWidth = 2; g.beginPath(); s.data.forEach((v, i) => { const x = L + step * i + step / 2, y = T + ph - ph * v / mx; i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
         g.lineTo(L + step * (n - 1) + step / 2, T + ph); g.lineTo(L + step / 2, T + ph); g.fillStyle = s.color + '22'; g.fill(); });

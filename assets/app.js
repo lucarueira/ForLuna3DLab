@@ -91,9 +91,9 @@ function layout() {
     h('div', { class: 'posts' }, ...gal.map(g => h('article', { class: 'post', onclick: g.go }, g.img && h('img', { src: g.img, alt: g.title, loading: 'lazy' }),
       h('div', { class: 'bd' }, g.date && h('time', {}, new Date(g.date * 1000).toLocaleDateString('pt-BR')), h('h3', {}, g.title), h('p', {}, g.text.length > 140 ? g.text.slice(0, 140) + '…' : g.text)))))) : null;
   const about = h('section', { class: 'sec wrap', id: 'sobre' }, h('div', { class: 'about2' },
-    h('div', { class: 'ab-pic' }, h('img', { src: 'assets/logo.png?v=3', alt: s.store_name }),
+    h('div', { class: 'ab-pic' }, h('div', { class: 'ab-bust' }, h('img', { src: 'assets/criador.webp?v=1', alt: 'Lucas, criador da ' + s.store_name, loading: 'lazy' })),
       h('div', { class: 'ab-badges' }, h('span', {}, '💻 Engenheiro da Computação'), h('span', {}, '🖨️ Imprimindo desde 2023'), h('span', {}, '🎨 PLA e PETG'))),
-    h('div', { class: 'ab-txt' }, h('h2', {}, 'Prazer, eu sou o ', h('span', { class: 'grad' }, 'Lucas')),
+    h('div', { class: 'ab-txt' }, h('div', { class: 'ab-kick' }, 'SOBRE O CRIADOR'), h('h2', {}, 'Prazer, eu sou o ', h('span', { class: 'grad' }, 'Lucas')),
       ...String(s.about || '').split(/\n\s*\n/).filter(Boolean).map(t => h('p', {}, t)),
       h('div', { class: 'cta' }, h('button', { class: 'btn sun', onclick: () => openChat() }, icon('chat'), 'Conversar com o Lucas')))));
   const footer = h('footer', {}, h('div', { class: 'wrap' },
@@ -245,6 +245,6 @@ async function sendText(t, type) { try { await api('chat_send', { body: { token:
 async function sendMsg() { const t = C.el.inp.value.trim(); if (!t) return; C.el.inp.value = ''; await sendText(t); }
 async function upFile() { const f = C.el.file.files[0]; if (!f) return; const fd = new FormData(); fd.append('token', C.token); fd.append('file', f); toast('Enviando arquivo…');
   try { await api('chat_upload', { form: fd }); await poll(); } catch (e) { toast(e.message); } C.el.file.value = ''; }
-function beep() { try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 760; g.gain.value = .05; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + .12); } catch (e) {} }
+function beep() { if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return; try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 760; g.gain.value = .05; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + .12); } catch (e) {} }
 
 boot();
