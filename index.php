@@ -3,7 +3,7 @@ require __DIR__ . '/inc/bootstrap.php';
 $name = setting('store_name', 'For Luna 3D Lab');
 $desc = setting('tagline');
 header("Content-Security-Policy: default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'");
-$v = @filemtime(__DIR__ . '/assets/app.js') ?: 1;
+$v = max(@filemtime(__DIR__ . '/assets/app.js'), @filemtime(__DIR__ . '/assets/style.css'), @filemtime(__DIR__ . '/assets/theme.js')) ?: 1;
 ?><!doctype html>
 <html lang="pt-BR" data-theme="lua">
 <head>

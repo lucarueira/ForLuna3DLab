@@ -56,7 +56,7 @@ section.sec{padding:34px 0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;display:flex;flex-direction:column;transition:.25s;cursor:pointer;position:relative}
 .card:hover{transform:translateY(-5px);border-color:var(--sun);box-shadow:0 14px 38px rgba(255,157,28,.16)}
 .card .pic{aspect-ratio:1/1;background:var(--bg2);display:grid;place-items:center;overflow:hidden}
-.card .pic img{width:100%;height:100%;object-fit:cover;transition:.4s}.card:hover .pic img{transform:scale(1.06)}
+.card .pic img{width:100%;height:100%;object-fit:contain;transition:.4s}.card:hover .pic img{transform:scale(1.06)}
 .card .pic img.ph{width:48%;height:auto;opacity:.7;object-fit:contain}
 .card .bd{padding:14px;display:flex;flex-direction:column;gap:6px;flex:1}
 .card h3{margin:0;font-size:1rem;line-height:1.25}
@@ -78,7 +78,7 @@ section.sec{padding:34px 0}
 .qresult small{color:var(--mut)}
 .posts{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:18px}
 .post{cursor:pointer;transition:.25s;background:var(--card);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
-.post:hover{transform:translateY(-4px);border-color:var(--moon)}.post img{width:100%;aspect-ratio:16/9;object-fit:cover}
+.post:hover{transform:translateY(-4px);border-color:var(--moon)}.post img{width:100%;aspect-ratio:4/3;object-fit:contain;background:var(--bg2)}
 .post .bd{padding:16px}.post h3{margin:0 0 6px}.post p{margin:0;color:var(--mut);white-space:pre-line}.post time{font-size:.75rem;color:var(--moon2)}
 .about{display:grid;grid-template-columns:260px 1fr;gap:28px;align-items:center}
 @media(max-width:700px){.about{grid-template-columns:1fr;text-align:center}.about img{margin:auto}}
@@ -101,7 +101,7 @@ footer li{display:flex;align-items:center;gap:8px}footer li img{width:28px}
 .pm{display:grid;grid-template-columns:1fr 1fr;gap:0}
 @media(max-width:760px){.pm{grid-template-columns:1fr}}
 .gal .main{aspect-ratio:1/1;background:var(--bg2);display:grid;place-items:center}
-.gal .main img{width:100%;height:100%;object-fit:cover}.gal .main img.ph{width:50%;height:auto;object-fit:contain}
+.gal .main img{width:100%;height:100%;object-fit:contain}.gal .main img.ph{width:50%;height:auto;object-fit:contain}
 .thumbs{display:flex;gap:8px;padding:10px;overflow:auto}
 .thumbs img{width:62px;height:62px;object-fit:cover;border-radius:10px;border:2px solid transparent;cursor:pointer}.thumbs img.on{border-color:var(--sun)}
 .pm .info{padding:26px;display:flex;flex-direction:column;gap:12px}
@@ -157,7 +157,7 @@ footer li{display:flex;align-items:center;gap:8px}footer li img{width:28px}
 .sc{position:relative;border-radius:20px;overflow:hidden;border:1px solid var(--line);background:var(--bg2);display:block;transition:.3s}
 .sc0{grid-row:1/3}.showcase.n2 .sc0{grid-row:auto}
 .sc:hover{transform:translateY(-4px);border-color:var(--sun);box-shadow:0 14px 38px rgba(255,157,28,.2)}
-.sc img{width:100%;height:100%;object-fit:cover;transition:.5s}.sc:hover img{transform:scale(1.05)}
+.sc img{width:100%;height:100%;object-fit:contain;transition:.5s}.sc:hover img{transform:scale(1.05)}
 .sc img.ph{width:40%;height:auto;margin:25% auto;object-fit:contain}
 .sc span{position:absolute;left:0;right:0;bottom:0;padding:34px 14px 12px;background:linear-gradient(transparent,rgba(3,5,14,.88));color:#fff;display:flex;justify-content:space-between;align-items:end;gap:8px;font-weight:800;color:var(--sun2)}
 .sc span b{color:#fff;font-weight:700}
@@ -190,3 +190,9 @@ footer li{display:flex;align-items:center;gap:8px}footer li img{width:28px}
 footer{padding-bottom:100px}
 
 section[id],footer[id]{scroll-margin-top:84px}
+/* destaques: tres quadrados, imagem inteira (sem corte) */
+.showcase,.showcase.n1,.showcase.n2{height:auto;grid-template-columns:repeat(3,1fr);grid-template-rows:auto;align-self:center}
+.sc,.sc0{grid-row:auto;grid-column:auto;aspect-ratio:1/1}
+.showcase.n1{grid-template-columns:minmax(0,420px)}.showcase.n2{grid-template-columns:repeat(2,1fr)}
+.sc span{flex-direction:column;align-items:flex-start;gap:2px;padding:30px 10px 9px;font-size:.88rem}
+@media(max-width:860px){.sc0{grid-column:auto;aspect-ratio:1/1}}

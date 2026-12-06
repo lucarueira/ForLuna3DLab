@@ -129,7 +129,7 @@ case 'product_delete':
 
 case 'upload':
     if (empty($_FILES['file'])) fail('Sem arquivo');
-    out(['url' => save_image($_FILES['file'])]);
+    out(['url' => save_image($_FILES['file'], '', 1600, true)]);
 
 // ---------- categorias ----------
 case 'categories': out($db->query('SELECT * FROM categories ORDER BY sort,name')->fetchAll());

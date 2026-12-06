@@ -6,7 +6,7 @@ $a = $_GET['a'] ?? '';
 $db = db();
 
 function prod_row(array $p): array {
-    $p['images'] = json_decode($p['images'] ?: '[]', true) ?: [];
+    $p['images'] = array_map('img_ver', json_decode($p['images'] ?: '[]', true) ?: []);
     $p['price'] = (float)$p['price'];
     $p['old_price'] = $p['old_price'] !== null ? (float)$p['old_price'] : null;
     foreach (['active','featured','made_to_order'] as $k) $p[$k] = (int)$p[$k];
@@ -55,6 +55,8 @@ case 'catalog':
     $cats = $db->query('SELECT id,name,slug FROM categories ORDER BY sort,name')->fetchAll();
     $prods = array_map('prod_row', $db->query('SELECT * FROM products WHERE active=1 ORDER BY featured DESC, id DESC')->fetchAll());
     $posts = $db->query('SELECT id,title,body,image,created_at FROM posts WHERE published=1 ORDER BY id DESC LIMIT 9')->fetchAll();
+    foreach ($posts as &$po) $po['image'] = img_ver((string)$po['image']);
+    unset($po);
     out(['settings' => public_settings(), 'categories' => $cats, 'products' => $prods, 'posts' => $posts]);
 
 case 'chat_start':

@@ -144,7 +144,7 @@ function pix_payload(string $key, float $amount, string $name, string $city, str
 }
 
 // ---------- Imagens ----------
-function save_image(array $file, string $dir = '', int $max = 1600): string {
+function save_image(array $file, string $dir = '', int $max = 1600, bool $mark = false): string {
     if (($file['error'] ?? 1) !== UPLOAD_ERR_OK) fail('Falha no upload');
     if ($file['size'] > 12 * 1024 * 1024) fail('Imagem muito grande (max 12MB)');
     $mime = (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
@@ -162,10 +162,17 @@ function save_image(array $file, string $dir = '', int $max = 1600): string {
         $dst = imagecreatetruecolor($nw, $nh); imagealphablending($dst, false); imagesavealpha($dst, true);
         imagecopyresampled($dst, $src, 0, 0, 0, 0, $nw, $nh, $w, $h); $src = $dst;
     }
+    if ($mark) watermark($src);
     $sub = $dir ? trim($dir, '/') . '/' : '';
     $name = $sub . bin2hex(random_bytes(8)) . '.webp';
     imagewebp($src, UPLOADS . '/' . $name, 85);
     return 'uploads/' . $name;
+}
+
+function img_ver(string $u): string {
+    if ($u === '' || !str_starts_with($u, 'uploads/') || str_contains($u, '..')) return $u;
+    $t = @filemtime(ROOT . '/' . $u);
+    return $t ? $u . '?v=' . $t : $u;
 }
 
 function brl(float $v): string { return 'R$ ' . number_format($v, 2, ',', '.'); }
@@ -214,4 +221,16 @@ function send_mail(string $to, string $subject, string $text): bool {
     @fwrite($s, "QUIT\r\n"); fclose($s);
     if (!$good) error_log('smtp: falha no envio');
     return $good;
+}
+
+/** Marca d'agua (logo) no canto inferior direito; ocupa ~22% da largura. */
+function watermark(GdImage &$img): void {
+    $f = ROOT . '/assets/watermark.png';
+    if (!is_file($f) || !($wm = @imagecreatefrompng($f))) return;
+    if (!imageistruecolor($img)) imagepalettetotruecolor($img);
+    imagealphablending($img, true);
+    $w = imagesx($img); $h = imagesy($img);
+    $tw = (int)max(90, min($w * 0.22, 420)); $th = (int)($tw * imagesy($wm) / imagesx($wm));
+    $m = (int)max(8, $w * 0.025);
+    imagecopyresampled($img, $wm, $w - $tw - $m, $h - $th - $m, 0, 0, $tw, $th, imagesx($wm), imagesy($wm));
 }
