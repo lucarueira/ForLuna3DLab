@@ -163,3 +163,20 @@ footer li{display:flex;align-items:center;gap:8px}footer li img{width:28px}
 .sc span b{color:#fff;font-weight:700}
 @media(max-width:860px){.showcase{height:auto;grid-template-columns:1fr 1fr;grid-template-rows:auto}.sc0{grid-column:1/3;grid-row:auto;aspect-ratio:16/10}.sc{aspect-ratio:1/1}}
 .card .pic{aspect-ratio:1/1}.card h3{font-size:1.05rem}.card .price{font-size:1.35rem}
+
+/* marketplaces em destaque */
+.mkt{margin:34px auto}
+.mkt-t h2{margin:0 0 4px;font-size:clamp(1.4rem,3vw,2rem);font-weight:900}.mkt-t p{margin:0 0 18px;color:var(--mut)}
+.mkt-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.mk-card{display:flex;align-items:center;gap:16px;padding:18px 20px;border-radius:22px;border:1px solid var(--line);background:var(--card);text-decoration:none;transition:.25s;position:relative;overflow:hidden}
+.mk-card::before{content:"";position:absolute;inset:0;opacity:.14;background:var(--c);transition:.25s}
+.mk-card:hover{transform:translateY(-5px);box-shadow:0 14px 38px var(--c2);border-color:var(--c)}.mk-card:hover::before{opacity:.26}
+.mk-card img{width:78px;height:78px;object-fit:contain;position:relative;filter:drop-shadow(0 6px 14px rgba(0,0,0,.35))}
+.mk-card span{position:relative;display:flex;flex-direction:column}.mk-card b{font-size:1.3rem}.mk-card small{color:var(--mut);font-weight:600}
+.mk-ml{--c:#ffe600;--c2:rgba(255,230,0,.25)}.mk-az{--c:#ff9900;--c2:rgba(255,153,0,.25)}.mk-sp{--c:#ee4d2d;--c2:rgba(238,77,45,.28)}
+.market a{transition:.2s}.market a:hover{transform:translateY(-3px);border-color:var(--sun)}
+
+.buyat{display:grid;gap:8px;margin-top:6px}.buyat small{color:var(--mut);font-weight:700}
+.buybtn{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:14px;border:1px solid var(--c);background:var(--card2);text-decoration:none;font-weight:800;transition:.2s}
+.buybtn:hover{transform:translateY(-2px);box-shadow:0 8px 22px var(--c2)}.buybtn img{width:36px;height:36px;object-fit:contain}.buybtn span{flex:1}.buybtn em{font-style:normal;color:var(--mut)}
+.cardmk{display:flex;align-items:center;gap:6px}.cardmk small{color:var(--mut);font-size:.72rem;font-weight:700}.cardmk img{width:26px;height:26px;object-fit:contain}

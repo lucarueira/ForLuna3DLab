@@ -95,6 +95,7 @@ function setting(string $k, string $d = ''): string {
 function public_settings(): array {
     $keys = ['store_name','tagline','hero_title','hero_sub','whatsapp','instagram','email','notice','pix_discount','price_gram','price_hour','min_quote','chat_greeting','about'];
     $o = []; foreach ($keys as $k) $o[$k] = setting($k);
+    foreach (['ml_store', 'amazon_store', 'shopee_store'] as $k) $o[$k] = https_url(setting($k));
     $o['pix_enabled'] = setting('pix_key') !== '';
     return $o;
 }

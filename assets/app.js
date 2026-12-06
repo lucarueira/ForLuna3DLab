@@ -64,6 +64,9 @@ function layout() {
     feat.length ? h('div', { class: 'showcase n' + feat.length }, ...feat.map((p, i) => h('a', { class: 'sc sc' + i, href: '#p=' + p.id, onclick: e => { e.preventDefault(); openProduct(p.id); } },
       pic(p) ? h('img', { src: pic(p), alt: p.name }) : icon('impressora', 'ph'), h('span', {}, h('b', {}, p.name), brl(p.price)))))
       : h('img', { class: 'herologo', src: 'assets/logo.png', alt: s.store_name }));
+  const MK = [['ml_store', 'mercadolivre', 'Mercado Livre', 'mk-ml'], ['amazon_store', 'amazon', 'Amazon', 'mk-az'], ['shopee_store', 'shopee', 'Shopee', 'mk-sp']].filter(([k]) => s[k]);
+  const mkt = MK.length ? h('section', { class: 'wrap mkt' }, h('div', { class: 'mkt-t' }, h('h2', {}, 'Compre também nos ', h('span', { class: 'grad' }, 'marketplaces')), h('p', {}, 'Prefere comprar pela sua plataforma favorita? Estamos lá, com a mesma qualidade.')),
+    h('div', { class: 'mkt-g' }, ...MK.map(([k, i, n, cl]) => h('a', { class: 'mk-card ' + cl, href: s[k], target: '_blank', rel: 'noopener nofollow' }, icon(i), h('span', {}, h('b', {}, n), h('small', {}, 'Ir para nossa loja ↗')))))) : null;
   const trust = h('div', { class: 'wrap trust' },
     ...[['entrega', 'Envio p/ todo Brasil', 'Rastreio no seu pedido'], ['cartao', 'Pix com desconto', `${s.pix_discount || 0}% off à vista`], ['suporte', 'Atendimento no chat', 'Resposta rápida'], ['garantia', 'Qualidade garantida', 'Acabamento caprichado']]
       .map(([i, a, b]) => h('div', {}, icon(i), h('div', {}, h('b', {}, a), h('span', {}, b)))));
@@ -84,7 +87,7 @@ function layout() {
       h('div', { class: 'bd' }, h('time', {}, new Date(p.created_at * 1000).toLocaleDateString('pt-BR')), h('h3', {}, p.title), h('p', {}, p.body.length > 140 ? p.body.slice(0, 140) + '…' : p.body)))))) : null;
   const about = h('section', { class: 'sec wrap', id: 'sobre' }, h('div', { class: 'about' }, h('img', { src: 'assets/logo.png', alt: '' }),
     h('div', {}, h('h2', {}, 'Sobre a ', h('span', { class: 'grad' }, 'For Luna 3D Lab')), h('p', { class: 'sub' }, s.about),
-      h('div', { class: 'market' }, h('b', {}, 'Também estamos em:'), ...[['mercadolivre', 'Mercado Livre'], ['amazon', 'Amazon'], ['shopee', 'Shopee']].map(([i, n]) => h('span', { class: 'mk' }, icon(i)))))));
+      MK.length ? h('div', { class: 'market' }, h('b', {}, 'Também estamos em:'), ...MK.map(([k, i, n]) => h('a', { href: s[k], target: '_blank', rel: 'noopener nofollow', title: n }, icon(i)))) : null)));
   const footer = h('footer', {}, h('div', { class: 'wrap' },
     h('div', {}, h('img', { class: 'seal', src: 'assets/selo.png', alt: 'Site verificado e seguro' }), h('p', {}, s.tagline)),
     h('div', {}, h('h4', {}, 'Contato'), h('ul', {}, s.whatsapp && h('li', {}, icon('whatsapp'), h('a', { href: 'https://wa.me/' + s.whatsapp.replace(/\D/g, ''), target: '_blank', rel: 'noopener' }, 'WhatsApp')),
@@ -93,7 +96,7 @@ function layout() {
     h('div', {}, h('h4', {}, 'Compra segura'), h('ul', {}, h('li', {}, icon('escudo'), 'Pagamento Pix pelo chat'), h('li', {}, icon('caixa'), 'Embalagem reforçada'), h('li', {}, icon('troca'), 'Troca em caso de defeito'))),
     h('div', { class: 'copy' }, `© ${new Date().getFullYear()} ${s.store_name}. Todos os direitos reservados.`)));
   const notice = s.notice ? h('div', { class: 'notice' }, s.notice) : null;
-  return [notice, header, hero, shop, posts, trust, quote, about, footer, h('div', { class: 'ov', id: 'ov', onclick: e => { if (e.target.id === 'ov') closeOv(); } }),
+  return [notice, header, hero, shop, mkt, posts, trust, quote, about, footer, h('div', { class: 'ov', id: 'ov', onclick: e => { if (e.target.id === 'ov') closeOv(); } }),
     h('aside', { class: 'drawer', id: 'drawer' }), chatShell()].filter(Boolean);
 }
 const splitGrad = t => { const w = t.split(' '); const n = Math.max(1, Math.ceil(w.length / 3)); return [w.slice(0, -n).join(' ') + ' ', h('span', { class: 'grad' }, w.slice(-n).join(' '))]; };
@@ -116,6 +119,7 @@ function card(p) {
     h('div', { class: 'pic' }, pic(p) ? h('img', { src: pic(p), alt: p.name, loading: 'lazy' }) : icon('impressora', 'ph')),
     h('div', { class: 'bd' }, cat && h('span', { class: 'cat' }, cat.name), h('h3', {}, p.name),
       h('div', { class: 'price' }, brl(p.price), p.old_price > p.price && h('s', {}, brl(p.old_price))),
+      (p.ml_url || p.amazon_url || p.shopee_url) ? h('div', { class: 'cardmk' }, h('small', {}, 'Também em:'), ...[['ml_url', 'mercadolivre'], ['amazon_url', 'amazon'], ['shopee_url', 'shopee']].filter(([k]) => p[k]).map(([k, i]) => icon(i))) : null,
       h('button', { class: 'btn sun sm add', disabled: out, onclick: e => { e.stopPropagation(); addCart(p.id); } }, icon('carrinho'), out ? 'Esgotado' : 'Adicionar')));
 }
 function openOv(content) { const ov = $('#ov'); ov.replaceChildren(content); ov.classList.add('on'); }
@@ -128,7 +132,7 @@ function openProduct(id) {
   if (imgs.length > 1) imgs.forEach((u, i) => thumbs.append(h('img', { src: u, alt: '', onclick: () => show(i) })));
   show(0);
   const qv = h('span', {}, '1'); const out = p.stock !== null && p.stock <= 0 && !p.made_to_order;
-  const mk = [['ml_url', 'mercadolivre'], ['amazon_url', 'amazon'], ['shopee_url', 'shopee']].filter(([k]) => p[k]);
+  const mk = [['ml_url', 'mercadolivre', 'Mercado Livre', 'mk-ml'], ['amazon_url', 'amazon', 'Amazon', 'mk-az'], ['shopee_url', 'shopee', 'Shopee', 'mk-sp']].filter(([k]) => p[k]);
   openOv(h('div', { class: 'modal' }, h('button', { class: 'x', onclick: closeOv }, '✕'), h('div', { class: 'pm' }, h('div', { class: 'gal' }, main, thumbs),
     h('div', { class: 'info' }, h('h2', {}, p.name), h('div', { class: 'price' }, brl(p.price), p.old_price > p.price && h('s', {}, brl(p.old_price))),
       S.set.pix_discount > 0 && h('div', { class: 'hint' }, `No Pix: ${brl(p.price * (1 - S.set.pix_discount / 100))} (${S.set.pix_discount}% off)`),
@@ -137,7 +141,7 @@ function openProduct(id) {
       h('div', { class: 'qty' }, h('button', { onclick: () => { qty = Math.max(1, qty - 1); qv.textContent = qty; } }, '−'), qv, h('button', { onclick: () => { qty = Math.min(99, qty + 1); qv.textContent = qty; } }, '+')),
       h('div', { class: 'cta', style: 'margin:0' }, h('button', { class: 'btn sun', disabled: out, onclick: () => { addCart(p.id, qty); closeOv(); openCart(); } }, icon('carrinho'), out ? 'Esgotado' : 'Comprar'),
         h('button', { class: 'btn moon', onclick: () => { closeOv(); openChat(`Olá! Tenho interesse em: ${p.name} (${brl(p.price)}).`); } }, icon('chat'), 'Perguntar no chat')),
-      mk.length ? h('div', { class: 'market' }, h('small', {}, 'Ou compre em:'), ...mk.map(([k, i]) => h('a', { href: p[k], target: '_blank', rel: 'noopener nofollow' }, icon(i)))) : null))));
+      mk.length ? h('div', { class: 'buyat' }, h('small', {}, 'Prefere comprar em outra plataforma?'), ...mk.map(([k, i, n, cl]) => h('a', { class: 'buybtn ' + cl, href: p[k], target: '_blank', rel: 'noopener nofollow' }, icon(i), h('span', {}, 'Comprar no ' + n), h('em', {}, '↗')))) : null))));
 }
 
 function openPost(p) {

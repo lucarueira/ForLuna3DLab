@@ -69,7 +69,8 @@ if ($a === 'login_verify' || $a === 'login_resend') {
 }
 if (empty($_SESSION['admin'])) fail('Nao autenticado', 401);
 if ($a === 'me') out(['user' => $_SESSION['user'], 'csrf' => $_SESSION['csrf']]);
-if ($a !== 'download' && !hash_equals($_SESSION['csrf'], (string)($_SERVER['HTTP_X_CSRF'] ?? ''))) fail('Sessao invalida', 403);
+// GETs de leitura de arquivos (download, modelos 3D, miniaturas) dispensam o header CSRF: usados em <a>/<img>; exigem sessao + cookie SameSite=Strict
+if (!in_array($a, ['download', 'mod_file', 'mod_thumb'], true) && !hash_equals($_SESSION['csrf'], (string)($_SERVER['HTTP_X_CSRF'] ?? ''))) fail('Sessao invalida', 403);
 
 function add_msg(int $chat, string $sender, string $type, string $body, array $meta = []): int {
     db()->prepare('INSERT INTO messages(chat_id,sender,type,body,meta,created_at) VALUES(?,?,?,?,?,?)')
@@ -228,7 +229,7 @@ case 'settings_get':
     $o = []; foreach ($db->query('SELECT k,v FROM settings') as $r) $o[$r['k']] = $r['v']; out($o);
 case 'settings_save':
     $st = $db->prepare('INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v');
-    foreach (input() as $k => $v) if (preg_match('/^[a-z0-9_]+$/', (string)$k) && is_scalar($v)) $st->execute([$k, trim((string)$v)]);
+    foreach (input() as $k => $v) if (preg_match('/^[a-z0-9_]+$/', (string)$k) && is_scalar($v)) $st->execute([$k, str_ends_with((string)$k, '_store') ? https_url((string)$v) : trim((string)$v)]);
     out(['ok' => 1]);
 case 'password':
     $d = input();
@@ -240,6 +241,8 @@ case 'password':
     out(['ok' => 1]);
 
 default:
+    // biblioteca de modelos 3D (models.php) e modulos ERP
+    if (is_file(__DIR__ . '/models.php')) require __DIR__ . '/models.php';
     // modulos ERP (clientes, financeiro, estoque, etiquetas, marketplaces) vivem em erp.php e respondem com out()
     if (is_file(__DIR__ . '/erp.php')) require __DIR__ . '/erp.php';
     fail('Rota invalida', 404);

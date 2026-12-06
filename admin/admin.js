@@ -365,6 +365,7 @@
   const SETTINGS = [
     ['Loja', [['store_name', 'Nome da loja'], ['tagline', 'Slogan'], ['hero_title', 'Título da home'], ['hero_sub', 'Subtítulo da home', 'area'], ['notice', 'Faixa de aviso (topo)'], ['about', 'Sobre a loja', 'area'], ['chat_greeting', 'Mensagem de boas-vindas do chat', 'area']]],
     ['Contato', [['whatsapp', 'WhatsApp (com DDD)'], ['instagram', 'Instagram (@usuario ou URL)'], ['email', 'E-mail']]],
+    ['Marketplaces — link da sua loja (https)', [['ml_store', 'Mercado Livre: link da sua loja/perfil'], ['amazon_store', 'Amazon: link da sua loja'], ['shopee_store', 'Shopee: link da sua loja']]],
     ['Pagamento', [['pix_key', 'Chave Pix'], ['pix_name', 'Nome do recebedor (Pix)'], ['pix_city', 'Cidade (Pix)'], ['pix_discount', 'Desconto no Pix (%)'], ['pay_link', 'Link de pagamento padrão (https)']]],
     ['Orçamento instantâneo', [['price_gram', 'Preço por grama (R$)'], ['price_hour', 'Preço por hora de impressão (R$)'], ['min_quote', 'Valor mínimo (R$)']]],
     ['Remetente (etiquetas de envio)', [['sender_name', 'Nome / Razão social'], ['sender_doc', 'CPF / CNPJ'], ['sender_phone', 'Telefone'], ['sender_street', 'Rua'], ['sender_number', 'Número'], ['sender_district', 'Bairro'], ['sender_city', 'Cidade'], ['sender_state', 'UF'], ['sender_zip', 'CEP']]],
@@ -376,6 +377,7 @@
       const groups = SETTINGS.map(([g, fs]) => h('div', { class: 'card setgrp' }, h('h3', {}, g), ...fs.map(([k, l, t]) => { ins[k] = t ? h('textarea', { rows: 3 }, s[k] || '') : h('input', { value: s[k] || '' }); return field(l, ins[k]); })));
       const err = h('div', { class: 'err' }), btn = h('button', { class: 'btn sun', onclick: async () => {
         err.textContent = ''; const data = Object.fromEntries(Object.entries(ins).map(([k, e]) => [k, e.value.trim()]));
+        for (const k of ['ml_store', 'amazon_store', 'shopee_store']) if (data[k] && !/^https:\/\//i.test(data[k])) { err.textContent = 'Os links dos marketplaces precisam começar com https://'; return; }
         if (data.pay_link && !/^https:\/\//i.test(data.pay_link)) { err.textContent = 'O link de pagamento precisa começar com https://'; return; }
         for (const k of ['pix_discount', 'price_gram', 'price_hour', 'min_quote']) if (data[k] !== '' && isNaN(+data[k.replace(',', '.')])) { err.textContent = 'Valor numérico inválido em ' + k; return; }
         btn.disabled = true; try { await api('settings_save', data); toast('Configurações salvas ✓'); } catch (e) { err.textContent = e.message; } btn.disabled = false; } }, '💾 Salvar configurações');
