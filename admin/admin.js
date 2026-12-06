@@ -282,7 +282,7 @@
     const wrap = h('div', {}, loading()); c.append(wrap); let prods = [], cats = [], q = '', prof = {};
     // margem de lucro (modulo Lucro & Precificacao); se o modulo nao estiver disponivel, a coluna fica vazia
     const mbadge = p => { const x = prof[p.id]; if (!x) return h('span', { class: 'mut small' }, '—'); if (x.status === 'none') return h('span', { class: 'mut small' }, 'sem ficha');
-      return h('span', { class: 'tag ' + (x.status === 'loss' ? 'off' : x.status === 'ok' ? 'ok' : ''), style: x.status === 'low' ? { color: 'var(--warn)', borderColor: 'var(--warn)' } : null, title: 'Custo ' + money(x.cost) + ' · preço mínimo ' + money(x.min_price) }, x.status === 'loss' ? 'PREJUÍZO ' + x.margin + '%' : x.margin + '%'); };
+      return h('span', { class: 'tag ' + (x.status === 'loss' ? 'off' : x.status === 'ok' ? 'ok' : ''), style: x.status === 'low' ? { color: 'var(--warn)', borderColor: 'var(--warn)' } : null, title: 'Custo ' + money(x.cost) + ' · preço mínimo ' + money(x.min_price) }, (x.status === 'loss' ? 'PREJUÍZO ' : '') + String(x.margin).replace('.', ',') + '%'); };
     const tbl = h('div');
     function draw() {
       const rows = prods.filter(p => !q || (p.name + (p.category || '')).toLowerCase().includes(q));

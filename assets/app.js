@@ -38,7 +38,7 @@ async function boot() {
   Object.assign(S, { cats: S.cat.categories, products: S.cat.products, posts: S.cat.posts, set: S.cat.settings });
   document.title = `${S.set.store_name} — Impressão 3D sob medida`;
   app.append(...layout());
-  renderProducts(); renderCartBadge(); startPrinter(); calcQuote(); initChat();
+  renderProducts(); renderCartBadge(); calcQuote(); initChat();
   const m = location.hash.match(/p=(\d+)/); if (m && prodById(m[1])) openProduct(+m[1]);
 }
 
@@ -51,17 +51,19 @@ function layout() {
   const search = h('input', { type: 'search', placeholder: 'Buscar peças, chaveiros, decoração...', oninput: e => { S.q = e.target.value.toLowerCase(); renderProducts(); } });
   const header = h('header', { class: 'top' }, h('div', { class: 'wrap' },
     h('a', { class: 'brand', href: '#' }, h('img', { src: 'assets/logo.png', alt: s.store_name })),
-    h('nav', { class: 'links' }, h('a', { href: '#loja' }, 'Loja'), h('a', { href: '#orcamento' }, 'Orçamento'), h('a', { href: '#galeria' }, 'Galeria'), h('a', { href: '#sobre' }, 'Sobre')),
+    h('nav', { class: 'links' }, h('a', { href: '#loja' }, 'Loja'), h('a', { href: '#galeria' }, 'Galeria'), h('a', { href: '#orcamento' }, 'Orçamento'), h('a', { href: '#sobre' }, 'Sobre')),
     h('div', { class: 'search' }, icon('busca'), search),
     themeBtn,
     h('button', { class: 'iconbtn', title: 'Carrinho', onclick: openCart }, icon('carrinho'), h('span', { class: 'n', id: 'cartn' }, '0'))));
+  const feat = S.products.slice(0, 3);
   const hero = h('div', { class: 'wrap hero' },
     h('div', {}, h('h1', {}, ...splitGrad(s.hero_title)), h('p', {}, s.hero_sub),
       h('div', { class: 'cta' },
         h('a', { class: 'btn sun', href: '#loja' }, icon('sacola'), 'Ver produtos'),
-        h('button', { class: 'btn moon', onclick: () => openChat() }, icon('chat'), 'Falar no chat'),
-        h('a', { class: 'btn ghost', href: '#orcamento' }, icon('impressora'), 'Orçamento rápido'))),
-    h('div', { class: 'printer' }, h('canvas', { id: 'pc' }), h('div', { class: 'tag' }, h('b', {}, '●'), 'Imprimindo ao vivo… camada ', h('span', { id: 'lay' }, '0'))));
+        h('button', { class: 'btn moon', onclick: () => openChat() }, icon('chat'), 'Falar no chat'))),
+    feat.length ? h('div', { class: 'showcase n' + feat.length }, ...feat.map((p, i) => h('a', { class: 'sc sc' + i, href: '#p=' + p.id, onclick: e => { e.preventDefault(); openProduct(p.id); } },
+      pic(p) ? h('img', { src: pic(p), alt: p.name }) : icon('impressora', 'ph'), h('span', {}, h('b', {}, p.name), brl(p.price)))))
+      : h('img', { class: 'herologo', src: 'assets/logo.png', alt: s.store_name }));
   const trust = h('div', { class: 'wrap trust' },
     ...[['entrega', 'Envio p/ todo Brasil', 'Rastreio no seu pedido'], ['cartao', 'Pix com desconto', `${s.pix_discount || 0}% off à vista`], ['suporte', 'Atendimento no chat', 'Resposta rápida'], ['garantia', 'Qualidade garantida', 'Acabamento caprichado']]
       .map(([i, a, b]) => h('div', {}, icon(i), h('div', {}, h('b', {}, a), h('span', {}, b)))));
@@ -91,40 +93,11 @@ function layout() {
     h('div', {}, h('h4', {}, 'Compra segura'), h('ul', {}, h('li', {}, icon('escudo'), 'Pagamento Pix pelo chat'), h('li', {}, icon('caixa'), 'Embalagem reforçada'), h('li', {}, icon('troca'), 'Troca em caso de defeito'))),
     h('div', { class: 'copy' }, `© ${new Date().getFullYear()} ${s.store_name}. Todos os direitos reservados.`)));
   const notice = s.notice ? h('div', { class: 'notice' }, s.notice) : null;
-  return [notice, header, hero, trust, shop, quote, posts, about, footer, h('div', { class: 'ov', id: 'ov', onclick: e => { if (e.target.id === 'ov') closeOv(); } }),
+  return [notice, header, hero, shop, posts, trust, quote, about, footer, h('div', { class: 'ov', id: 'ov', onclick: e => { if (e.target.id === 'ov') closeOv(); } }),
     h('aside', { class: 'drawer', id: 'drawer' }), chatShell()].filter(Boolean);
 }
 const splitGrad = t => { const w = t.split(' '); const n = Math.max(1, Math.ceil(w.length / 3)); return [w.slice(0, -n).join(' ') + ' ', h('span', { class: 'grad' }, w.slice(-n).join(' '))]; };
 const field = (l, i) => h('div', { class: 'field' }, h('label', {}, l), i);
-
-// ---------- hero: impressora 3D desenhando um vaso ----------
-function startPrinter() {
-  const cv = $('#pc'); if (!cv) return; const ctx = cv.getContext('2d'); let W, H, t = 0;
-  const resize = () => { const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1; W = cv.width = r.width * d; H = cv.height = r.height * d; };
-  resize(); addEventListener('resize', resize);
-  const N = 70, prof = y => 0.22 + 0.16 * Math.sin(y * Math.PI * 1.6 + 0.6) + 0.08 * Math.sin(y * 9) * 0 + (1 - y) * 0.06;
-  (function frame() {
-    ctx.clearRect(0, 0, W, H);
-    const cx = W / 2, base = H * 0.80, top = H * 0.2, span = base - top;
-    const speed = 0.0035; t = (t + speed) % 1.25; const prog = Math.min(t / 1.0, 1);
-    const cur = prog * N, done = Math.floor(cur);
-    ctx.fillStyle = 'rgba(120,150,255,.12)'; ctx.beginPath(); ctx.ellipse(cx, base + 10, W * .36, W * .07, 0, 0, 7); ctx.fill();
-    ctx.lineWidth = Math.max(2, W / 150);
-    for (let i = 0; i <= done && i < N; i++) {
-      const y = i / N, rx = prof(y) * W, yy = base - y * span, g = i / N;
-      ctx.strokeStyle = `hsl(${32 + g * 190},95%,${58 - g * 4}%)`;
-      ctx.beginPath(); ctx.ellipse(cx, yy, rx, rx * .26, 0, 0, i === done ? (cur - done) * 6.283 : 6.283); ctx.stroke();
-    }
-    const i = Math.min(done, N - 1), y = i / N, rx = prof(y) * W, yy = base - y * span, ang = (cur - done) * 6.283;
-    const nx = cx + Math.cos(ang) * rx, ny = yy + Math.sin(ang) * rx * .26;
-    ctx.strokeStyle = 'rgba(160,170,200,.6)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(W * .12, top - 22); ctx.lineTo(W * .88, top - 22); ctx.stroke();
-    ctx.fillStyle = '#2a3150'; ctx.fillRect(nx - W * .035, ny - H * .16, W * .07, H * .1);
-    ctx.fillStyle = '#ff9d1c'; ctx.beginPath(); ctx.moveTo(nx - W * .02, ny - H * .06); ctx.lineTo(nx + W * .02, ny - H * .06); ctx.lineTo(nx, ny); ctx.fill();
-    ctx.fillStyle = '#ffe08a'; ctx.beginPath(); ctx.arc(nx, ny, 3, 0, 7); ctx.fill();
-    const l = $('#lay'); if (l) l.textContent = Math.min(done, N);
-    requestAnimationFrame(frame);
-  })();
-}
 
 // ---------- catalogo ----------
 function renderProducts() {

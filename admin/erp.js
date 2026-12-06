@@ -420,4 +420,218 @@
     const rows = await get('rep_audit');
     log.replaceChildren(tbl(['Quando', 'Usuário', 'Ação', 'Detalhe'], rows.map(r => h('tr', {}, h('td', { class: 'e-w' }, fmtDateTime(r.created_at)), h('td', {}, r.user), h('td', {}, h('span', { class: 'tag' }, r.action)), h('td', { class: 'small' }, r.detail))), 'Nenhuma ação registrada.'));
   } });
+
+  // =====================================================================
+  // LUCRO & PRECIFICACAO
+  // =====================================================================
+  const pcss = document.createElement('style');
+  pcss.textContent = `
+  .p-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;border-bottom:1px solid var(--line);padding-bottom:12px}
+  .p-tabs button{border:1px solid var(--line);background:var(--card);color:var(--mut);border-radius:99px;padding:8px 16px;font-weight:700}
+  .p-tabs button.on{background:linear-gradient(135deg,var(--sun),var(--moon));color:#08101e;border-color:transparent}
+  .p-big{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px;margin-bottom:16px;display:flex;gap:26px;flex-wrap:wrap;align-items:center}
+  .p-big span{display:block;font-size:.78rem;color:var(--mut);font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+  .p-big b{font-size:2.3rem;display:block;line-height:1.15}.p-big.ok b{color:var(--ok)}.p-big.bad b{color:var(--bad)}
+  .p-wf{display:grid;gap:7px;margin-bottom:16px}.p-wf div{display:grid;grid-template-columns:190px 1fr 110px;gap:10px;align-items:center;font-size:.88rem}
+  .p-wf i{display:block;height:14px;border-radius:7px;min-width:2px}.p-wf em{font-style:normal;text-align:right;font-weight:700}
+  @media(max-width:640px){.p-wf div{grid-template-columns:110px 1fr 90px}}
+  .p-st{display:inline-block;border-radius:99px;padding:2px 10px;font-size:.74rem;font-weight:800;white-space:nowrap;border:1px solid var(--line)}
+  .p-st.ok{background:rgba(47,210,122,.15);color:var(--ok);border-color:var(--ok)}.p-st.low{background:rgba(255,207,77,.15);color:var(--warn);border-color:var(--warn)}
+  .p-st.loss{background:rgba(255,93,108,.18);color:var(--bad);border-color:var(--bad)}.p-st.none{background:var(--card2);color:var(--mut)}
+  .p-fx{display:grid;grid-template-columns:1fr 140px 40px;gap:8px;margin-bottom:8px}
+  .p-help{color:var(--mut);font-size:.8rem;margin:2px 0 10px}
+  tr.p-loss td{background:rgba(255,93,108,.07)}
+  .p-ok{color:var(--ok);font-weight:800}.p-bad{color:var(--bad);font-weight:800}.p-low{color:var(--warn);font-weight:800}
+  .p-chtbl input{width:90px}
+  `;
+  document.head.append(pcss);
+
+  const P_ST = { ok: 'Lucrativo', low: 'Margem baixa', loss: 'PREJUÍZO', none: 'Sem ficha' };
+  const pst = s => h('span', { class: 'p-st ' + s }, P_ST[s] || s);
+  const pct = v => (v === null || v === undefined) ? '—' : String(Math.round(v * 10) / 10).replace('.', ',') + '%';
+  const cls = (margin, target) => margin < 0 ? 'p-bad' : (margin < target ? 'p-low' : 'p-ok');
+  const lo = v => h('span', { class: v < 0 ? 'p-bad' : 'p-ok' }, money(v));
+  const fill = (el, ...kids) => el.replaceChildren(...kids.filter(k => k !== null && k !== undefined && k !== false));
+
+  A.registerPage({ id: 'lucro', label: 'Lucro & Precificação', icon: '📊', order: 65, async render(c) {
+    const body = h('div'); const bar = h('div', { class: 'p-tabs' });
+    const views = { painel: pPainel, produtos: pProdutos, simulador: pSimulador, config: pConfig };
+    const tabs = [['painel', '📈 Lucro do período'], ['produtos', '🏷️ Preço de cada produto'], ['simulador', '🎯 E se eu cobrar…?'], ['config', '⚙️ Custos fixos e parâmetros']];
+    function show(id) {
+      bar.replaceChildren(...tabs.map(([k, l]) => h('button', { class: k === id ? 'on' : '', onclick: () => show(k) }, l)));
+      body.replaceChildren(loading()); views[id](body, show).catch(e => body.replaceChildren(h('div', { class: 'empty' }, e.message || 'Erro')));
+    }
+    c.replaceChildren(head('Lucro & Precificação'),
+      h('div', { class: 'e-note' }, h('b', {}, 'Como usar: '), '1) em “Custos fixos e parâmetros” informe aluguel, energia, taxas de cada canal e a margem que você quer; 2) em “Preço de cada produto” monte a ficha de custo (gramas, horas, embalagem) e veja o preço mínimo para não ter prejuízo; 3) acompanhe o lucro real em “Lucro do período”.'),
+      bar, body);
+    show('painel');
+  } });
+
+  // ---------- 1) painel de lucro ----------
+  async function pPainel(t, go) {
+    const now = new Date(); const st = { from: ymd(new Date(now.getFullYear(), now.getMonth(), 1)), to: ymd(new Date(now.getFullYear(), now.getMonth() + 1, 0)), source: 'estimado' };
+    const out = h('div'); const fromI = inp(st.from, { type: 'date' }), toI = inp(st.to, { type: 'date' });
+    const srcS = sel([['estimado', 'Custos fixos estimados (da configuração)'], ['lancado', 'Despesas lançadas no Financeiro']], st.source);
+    const setP = (a, b) => { fromI.value = st.from = a; toI.value = st.to = b; load(); };
+    async function load() {
+      st.from = fromI.value; st.to = toI.value; st.source = srcS.value; out.replaceChildren(loading());
+      const d = await get('prof_panel', st);
+      const rev = d.revenue || 1; const ok = d.net >= 0;
+      const wf = [['Receita (vendas + frete cobrado)', d.revenue, 'var(--moon)', '+'], ['Custo dos produtos (material, energia, mão de obra, embalagem)', -d.cmv, 'var(--sun)', '−'], ['Taxas dos canais', -d.fees, 'var(--sun2)', '−'], ['Impostos', -d.taxes, 'var(--bad)', '−'],
+        ['Frete absorvido', -d.ship_absorbed, 'var(--mut)', '−'], [d.source === 'lancado' ? 'Despesas lançadas' : 'Custos fixos do período', -d.fixed_used, '#b27cff', '−'], ['LUCRO LÍQUIDO', d.net, ok ? 'var(--ok)' : 'var(--bad)', '=']];
+      const nofic = d.without_ficha.length ? h('div', { class: 'e-note bad' }, h('b', {}, `${d.without_ficha.length} produto(s) vendido(s) sem ficha de custo`), ` (${d.without_ficha.slice(0, 6).join(', ')}${d.without_ficha.length > 6 ? '…' : ''}): o custo deles foi contado como R$ 0, então o lucro abaixo está ` , h('b', {}, 'superestimado'), '. ', h('a', { href: '#', onclick: e => { e.preventDefault(); go('produtos'); } }, 'Criar fichas de custo →')) : null;
+      const be = d.breakeven; let beBox;
+      if (be.units_needed === null) beBox = h('div', { class: 'e-note' }, `Custos fixos do período: ${money(be.fixed)}. Ainda não há vendas pagas suficientes (ou a margem de contribuição está negativa) para calcular o ponto de equilíbrio.`);
+      else if (be.missing_revenue <= 0) beBox = h('div', { class: 'e-note ok' }, h('b', {}, '✅ Ponto de equilíbrio atingido. '), `Você precisava faturar ${money(be.revenue_needed)} (~${be.units_needed} peças) para cobrir ${money(be.fixed)} de custos fixos e já passou disso.`);
+      else beBox = h('div', { class: 'e-note bad' }, h('b', {}, 'Ainda abaixo do ponto de equilíbrio. '), `Para cobrir ${money(be.fixed)} de custos fixos você precisa vender ${money(be.revenue_needed)} (~${be.units_needed} peças, ${money(be.avg_cm_unit)} de contribuição por peça). Faltam ${money(be.missing_revenue)} (~${be.missing_units} peças).`);
+      const cv = h('canvas', { class: 'e-chart' });
+      fill(out,
+        h('div', { class: 'p-big ' + (ok ? 'ok' : 'bad') }, h('div', {}, h('span', {}, 'Lucro líquido do período'), h('b', {}, money(d.net))), h('div', {}, h('span', {}, 'Margem líquida'), h('b', { style: { fontSize: '1.7rem' } }, pct(d.net_margin))),
+          h('div', {}, h('span', {}, 'Receita'), h('b', { style: { fontSize: '1.7rem', color: 'var(--tx)' } }, money(d.revenue))), h('div', {}, h('span', {}, 'Pedidos / peças'), h('b', { style: { fontSize: '1.7rem', color: 'var(--tx)' } }, `${d.orders} / ${d.units}`))),
+        nofic,
+        h('div', { class: 'e-kpis' }, kpi('Lucro bruto (receita − custo dos produtos)', money(d.gross), d.gross >= 0 ? 'ok' : 'bad'), kpi('Margem de contribuição (− taxas e impostos)', money(d.contribution), d.contribution >= 0 ? 'ok' : 'bad'),
+          kpi(d.source === 'lancado' ? 'Despesas lançadas (exceto insumos)' : 'Custos fixos do período', money(d.fixed_used), 'sun')),
+        h('div', { class: 'e-sec' }, 'Para onde foi o dinheiro'),
+        h('div', { class: 'p-wf' }, ...wf.map(([l, v, col, sg]) => h('div', {}, h('span', { style: { fontWeight: sg === '=' ? 800 : 400 } }, l), h('span', {}, h('i', { style: { width: Math.max(0.5, Math.min(100, Math.abs(v) / rev * 100)) + '%', background: col } })), h('em', { class: sg === '=' ? (v >= 0 ? 'p-ok' : 'p-bad') : '' }, money(v))))),
+        h('div', { class: 'e-sec' }, 'Ponto de equilíbrio'), beBox,
+        h('div', { class: 'e-sec' }, 'Receita e margem de contribuição por dia'), legend([['#3da5ff', 'Receita'], ['#2fd27a', 'Contribuição (antes dos custos fixos; dias negativos aparecem zerados)']]), cv,
+        h('div', { class: 'e-sec' }, 'Produtos: quem dá mais lucro'),
+        tbl(['Produto', '>Peças', '>Receita', '>Custo', '>Taxas+imposto', '>Lucro', '>Margem'], d.products.map(p => h('tr', { class: p.profit < 0 ? 'p-loss' : '' }, h('td', {}, h('b', {}, p.name), p.has_ficha ? null : h('div', { class: 'mut small' }, 'sem ficha de custo')), h('td', { class: 'e-r' }, p.qty), h('td', { class: 'e-r e-w' }, money(p.revenue)),
+          h('td', { class: 'e-r e-w' }, money(p.cost)), h('td', { class: 'e-r e-w' }, money(p.fees + p.tax)), h('td', { class: 'e-r e-w ' + (p.profit < 0 ? 'p-bad' : 'p-ok') }, money(p.profit)), h('td', { class: 'e-r' }, pct(p.margin)))), 'Sem vendas pagas neste período.'),
+        d.losers.length ? h('div', { class: 'e-note bad', style: { marginTop: '12px' } }, h('b', {}, 'Vendendo no prejuízo: '), d.losers.map(p => `${p.name} (${money(p.profit)})`).join(' · ')) : null,
+        h('p', { class: 'p-help' }, d.source === 'lancado' ? 'Modo “lançadas”: soma as despesas pagas do Financeiro no período, exceto a categoria “Insumos” (o material já entra no custo dos produtos). Não use junto com os custos fixos estimados, para não contar duas vezes.' : 'Modo “estimados”: usa os custos fixos mensais da aba de configuração, proporcionais aos dias do período. Considera pedidos pagos, em produção, enviados e entregues.'));
+      requestAnimationFrame(() => chart(cv, d.daily.map(x => x.d.slice(8) + '/' + x.d.slice(5, 7)), [{ color: '#3da5ff', data: d.daily.map(x => x.revenue) }, { color: '#2fd27a', data: d.daily.map(x => Math.max(0, x.profit)) }]));
+    }
+    t.replaceChildren(h('div', { class: 'e-bar' }, fromI, toI, srcS, btn('Este mês', 'sm', () => { const n = new Date(); setP(ymd(new Date(n.getFullYear(), n.getMonth(), 1)), ymd(new Date(n.getFullYear(), n.getMonth() + 1, 0))); }),
+      btn('Mês passado', 'sm', () => { const n = new Date(); setP(ymd(new Date(n.getFullYear(), n.getMonth() - 1, 1)), ymd(new Date(n.getFullYear(), n.getMonth(), 0))); }),
+      btn('Últimos 30 dias', 'sm', () => setP(ymd(new Date(Date.now() - 29 * 864e5)), todayStr())), btn('Atualizar', 'sun sm', load)), out);
+    await load();
+  }
+
+  // ---------- 2) preco de cada produto ----------
+  async function pProdutos(t, go) {
+    const list = await get('prof_products'); let flt = '';
+    const out = h('div'); const loss = list.filter(p => p.status === 'loss'), low = list.filter(p => p.status === 'low'), none = list.filter(p => p.status === 'none');
+    const draw = () => {
+      const rows = list.filter(p => !flt || p.status === flt);
+      out.replaceChildren(tbl(['Produto', '>Preço atual', '>Custo', '>Preço mínimo', '>Lucro por peça', '>Margem', 'Situação', ''], rows.map(p => h('tr', { class: p.status === 'loss' ? 'p-loss' : '' },
+        h('td', {}, h('b', {}, p.name), +p.active ? null : h('span', { class: 'tag off', style: { marginLeft: '6px' } }, 'oculto'), p.loss_channels && p.loss_channels.length && p.status !== 'loss' ? h('div', { class: 'p-low small' }, 'Prejuízo em: ' + p.loss_channels.join(', ')) : null),
+        h('td', { class: 'e-r e-w' }, money(p.price)), h('td', { class: 'e-r e-w' }, p.cost == null ? '—' : money(p.cost)), h('td', { class: 'e-r e-w' }, p.min_price == null ? '—' : money(p.min_price)),
+        h('td', { class: 'e-r e-w' }, p.profit == null ? '—' : lo(p.profit)), h('td', { class: 'e-r e-w' }, p.margin == null ? '—' : h('span', { class: p.status === 'loss' ? 'p-bad' : p.status === 'low' ? 'p-low' : 'p-ok' }, pct(p.margin))),
+        h('td', {}, pst(p.status)), h('td', { class: 'e-w' }, btn(p.has ? 'Ficha / preço' : 'Criar ficha', p.has ? 'sm' : 'sun sm', () => openFicha(p.id, () => go('produtos'))))))
+        , 'Nenhum produto neste filtro.'));
+    };
+    fill(t,
+      loss.length ? h('div', { class: 'e-note bad' }, h('b', {}, `⚠️ ${loss.length} produto(s) com preço abaixo do mínimo (prejuízo em cada venda no site): `), loss.map(p => p.name).join(', ')) : null,
+      low.length ? h('div', { class: 'e-note' }, `${low.length} produto(s) com margem abaixo da meta: ${low.map(p => p.name).join(', ')}`) : null,
+      none.length ? h('div', { class: 'e-note' }, `${none.length} produto(s) ainda sem ficha de custo — sem ela não dá para saber se há lucro.`) : null,
+      h('div', { class: 'e-bar' }, sel([['', 'Todos os produtos'], ['loss', 'Só prejuízo'], ['low', 'Só margem baixa'], ['ok', 'Só lucrativos'], ['none', 'Sem ficha']], '', { onchange: e => { flt = e.target.value; draw(); } }),
+        h('span', { class: 'sp' }), h('span', { class: 'mut small' }, 'Preço mínimo e margem calculados para venda no site (Pix). Veja os outros canais dentro da ficha.')), out);
+    draw();
+  }
+
+  // tabela "quanto cobrar por canal" (usada na ficha e no simulador)
+  function chanTable(r, price, onUse) {
+    const tgt = r.margin_pct;
+    return tbl(['Canal', 'Taxas', '>Preço mínimo (lucro zero)', `>Sugerido (margem ${pct(tgt)})`, price > 0 ? `>Cobrando ${money(price)}: lucro` : '', price > 0 ? '>Margem' : '', ''], r.channels.map(c => {
+      const ap = c.at_price;
+      return h('tr', { class: ap && ap.loss ? 'p-loss' : '' }, h('td', {}, h('b', {}, c.name)),
+        h('td', { class: 'small' }, `${pct(c.fee_pct)}${c.fixed_fee ? ' + ' + money(c.fixed_fee) : ''} + ${pct(r.tax_pct)} imposto`),
+        h('td', { class: 'e-r e-w' }, c.min_price == null ? '—' : money(c.min_price)),
+        h('td', { class: 'e-r e-w' }, c.valid ? h('span', {}, h('b', {}, money(c.suggested_nice)), c.suggested_nice !== c.suggested ? h('div', { class: 'mut small' }, 'exato ' + money(c.suggested)) : null) : h('span', { class: 'p-bad small' }, 'taxas + margem ≥ 100%')),
+        h('td', { class: 'e-r e-w' }, ap ? lo(ap.profit) : ''), h('td', { class: 'e-r e-w' }, ap ? h('span', { class: cls(ap.margin, tgt) }, pct(ap.margin)) : ''),
+        h('td', {}, onUse && c.valid ? btn('usar', 'sm', () => onUse(c.suggested_nice)) : ''));
+    }), '');
+  }
+  const breakdownTable = r => { const b = r.breakdown; return tbl(['Item do custo', '>Valor'], [
+    ['Material (' + r.lines.reduce((a, l) => a + l.grams, 0) + ' g)', b.material_raw], ['Desperdício / falhas de impressão', b.waste], ['Energia elétrica', b.energy], ['Custo fixo da máquina (horas × custo fixo/hora)', b.fixed_machine],
+    ['Mão de obra do acabamento', b.labor], ['Embalagem', b.packaging], ['Outros custos da peça', b.extra], ['Frete absorvido', b.ship]].map(([l, v]) => h('tr', {}, h('td', {}, l), h('td', { class: 'e-r e-w' }, money(v)))).concat(
+    h('tr', {}, h('td', {}, h('b', {}, 'CUSTO TOTAL DA PEÇA')), h('td', { class: 'e-r e-w' }, h('b', {}, money(r.cost))))), ''); };
+
+  async function openFicha(pid, onsave) {
+    SUPS = await get('inv_list'); const d = await get('prof_get', { product_id: pid }); const cfg = d.cfg, P = d.params;
+    let items = d.items.map(x => ({ supply_id: x.supply_id, grams: x.grams })); let timer;
+    const num0 = v => (v ? v : '');
+    const f = { hours: inp(num0(P.hours), { type: 'number', step: '0.1', min: 0, placeholder: '0' }), post: inp(num0(P.post_min), { type: 'number', step: '1', min: 0, placeholder: '0' }),
+      pack: inp(P.packaging ?? '', { type: 'number', step: '0.01', min: 0, placeholder: 'padrão ' + cfg.packaging }), extra: inp(num0(P.extra), { type: 'number', step: '0.01', min: 0, placeholder: '0' }),
+      mar: inp(P.margin_pct ?? '', { type: 'number', step: '1', min: 0, max: 90, placeholder: 'meta ' + cfg.margin_target }) };
+    const price = inp(d.product.price, { type: 'number', step: '0.01', min: 0 }); const lines = h('div', { class: 'e-lines' }), res = h('div'), warn = h('div');
+    const params = () => ({ hours: num(f.hours.value), post_min: num(f.post.value), packaging: f.pack.value.trim() === '' ? null : num(f.pack.value), extra: num(f.extra.value), margin_pct: f.mar.value.trim() === '' ? null : num(f.mar.value) });
+    const drawLines = () => lines.replaceChildren(...items.map((it, i) => h('div', { class: 'e-line' }, supSelect(it.supply_id, { onchange: e => { it.supply_id = +e.target.value; refresh(); } }),
+      inp(it.grams, { type: 'number', min: 0, placeholder: 'gramas', oninput: e => { it.grams = num(e.target.value); refresh(); } }), h('button', { class: 'btn red sm', onclick: () => { items.splice(i, 1); drawLines(); refresh(); } }, '✕'))));
+    const show = r => {
+      const site = r.channels[0], p = num(price.value);
+      fill(warn, p > 0 && site.min_price != null && p < site.min_price ? h('div', { class: 'e-note bad' }, h('b', {}, '⚠️ Preço abaixo do mínimo! '), `Cobrando ${money(p)} no site você perde ${money(Math.abs(site.at_price.profit))} por peça. O mínimo para não ter prejuízo é ${money(site.min_price)}.`) : null);
+      res.replaceChildren(breakdownTable(r), h('div', { class: 'e-sec' }, 'Quanto cobrar em cada canal'), chanTable(r, p, v => { price.value = v; refresh(); }),
+        h('p', { class: 'p-help' }, 'Preço = (custo + tarifa fixa) ÷ (1 − taxa% − imposto% − margem%). Os preços “sugerido” terminam em ,90. As taxas de cada canal são editáveis na aba de parâmetros — confira os valores atuais no painel de cada marketplace.'));
+    };
+    const refresh = () => { clearTimeout(timer); timer = setTimeout(async () => { try { show(await post('prof_calc', { items, ...params(), price: num(price.value) || null })); } catch (e) { fail(e); } }, 250); };
+    [f.hours, f.post, f.pack, f.extra, f.mar, price].forEach(i => i.addEventListener('input', refresh));
+    drawLines(); show(d.calc);
+    const save = async () => { await post('prof_save', { product_id: pid, items, params: params() }); };
+    const m = modal('Ficha de custo: ' + d.product.name, h('div', {}, warn,
+      h('div', { class: 'e-sec', style: { marginTop: 0 } }, 'Material por peça (do estoque de insumos)'), lines, btn('＋ Adicionar material', 'sm', () => { items.push({ supply_id: '', grams: 0 }); drawLines(); }),
+      SUPS.length ? null : h('p', { class: 'p-help' }, 'Cadastre seus filamentos em “Estoque / Insumos” para o custo por grama sair certo.'),
+      h('div', { class: 'e-hr' }), h('div', { class: 'row3' }, field('Horas de impressão', f.hours, 'Tempo da peça na máquina (do fatiador).'), field('Acabamento (minutos)', f.post, `Mão de obra: ${money(cfg.labor_hour)}/h.`), field('Embalagem (R$)', f.pack, 'Vazio = padrão.')),
+      h('div', { class: 'row3' }, field('Outros custos da peça (R$)', f.extra, 'Ímã, argola, tinta, caixa especial…'), field('Margem de lucro desejada (%)', f.mar, 'Vazio = meta geral. É % do preço.'), field('Preço que vou cobrar no site (R$)', price, 'Teste valores: tudo recalcula.')),
+      res), { wide: true, buttons: [
+      btn('Salvar ficha', '', async () => { await save(); toast('Ficha salva'); m.close(); onsave && onsave(); }),
+      btn('Salvar e aplicar este preço na loja', 'sun', async () => { const p = num(price.value); if (p <= 0) { toast('Informe o preço', true); return; }
+        const r = await post('prof_calc', { items, ...params(), price: p }); const site = r.channels[0];
+        const go = async () => { await save(); await post('prof_apply', { product_id: pid, price: p }); toast('Preço atualizado na loja'); m.close(); onsave && onsave(); };
+        if (site.min_price != null && p < site.min_price) await confirmDo(`${money(p)} está ABAIXO do preço mínimo (${money(site.min_price)}) e dá prejuízo. Aplicar mesmo assim?`, go); else await go(); })] });
+  }
+
+  // ---------- 3) simulador ----------
+  async function pSimulador(t) {
+    const prods = await get('products'); const out = h('div'); let cur = null, timer;
+    const ps = sel([['', '— escolha um produto —'], ...prods.map(p => [p.id, p.name])], '', { onchange: async e => { if (!e.target.value) { cur = null; out.replaceChildren(); return; } cur = await get('prof_get', { product_id: e.target.value }); price.value = cur.product.price; run(); } });
+    const price = inp('', { type: 'number', step: '0.01', min: 0, placeholder: '0,00' });
+    async function run() {
+      if (!cur) return; const p = num(price.value);
+      const r = await post('prof_calc', { items: cur.items, ...cur.params, price: p || null }); const s = r.channels[0], ap = s.at_price;
+      const ucov = ap && ap.contribution > 0 ? Math.ceil(cur.cfg.fixed_total / ap.contribution) : null;
+      fill(out,
+        !cur.has ? h('div', { class: 'e-note bad' }, 'Este produto ainda não tem ficha de custo, então o custo abaixo é só o custo fixo/embalagem padrão. Crie a ficha na aba “Preço de cada produto”.') : null,
+        ap ? h('div', { class: 'p-big ' + (ap.loss ? 'bad' : 'ok') }, h('div', {}, h('span', {}, `Lucro por peça no site (cobrando ${money(p)})`), h('b', {}, money(ap.profit))), h('div', {}, h('span', {}, 'Margem'), h('b', { style: { fontSize: '1.7rem' } }, pct(ap.margin))),
+          h('div', {}, h('span', {}, 'Custo da peça'), h('b', { style: { fontSize: '1.7rem', color: 'var(--tx)' } }, money(r.cost))),
+          ucov ? h('div', {}, h('span', {}, 'Peças/mês p/ pagar custos fixos'), h('b', { style: { fontSize: '1.7rem', color: 'var(--tx)' } }, String(ucov))) : null) : null,
+        chanTable(r, p, v => { price.value = v; run(); }),
+        h('p', { class: 'p-help' }, 'A “contribuição” de cada peça (preço − taxas − impostos − custos variáveis) é o que sobra para pagar os custos fixos e virar lucro.'));
+    }
+    price.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => run().catch(fail), 250); });
+    t.replaceChildren(h('div', { class: 'card', style: { marginBottom: '16px' } }, h('h3', {}, 'Simulador: e se eu cobrar R$ X?'), h('p', { class: 'p-help' }, 'Escolha um produto com ficha de custo, digite um preço e veja o lucro em cada canal de venda.'),
+      h('div', { class: 'row2' }, field('Produto', ps), field('Preço de venda (R$)', price))), out);
+  }
+
+  // ---------- 4) custos fixos e parametros ----------
+  async function pConfig(t) {
+    const cfg = await get('prof_config'); let fixed = cfg.fixed.map(x => ({ ...x }));
+    const k = { hours_month: inp(cfg.hours_month, { type: 'number', min: 1, max: 744 }), watts: inp(cfg.watts, { type: 'number', min: 0 }), kwh_price: inp(cfg.kwh_price, { type: 'number', step: '0.01', min: 0 }),
+      waste_pct: inp(cfg.waste_pct, { type: 'number', step: '0.5', min: 0 }), labor_hour: inp(cfg.labor_hour, { type: 'number', step: '0.5', min: 0 }), tax_pct: inp(cfg.tax_pct, { type: 'number', step: '0.1', min: 0 }),
+      packaging: inp(cfg.packaging, { type: 'number', step: '0.01', min: 0 }), ship_absorbed: inp(cfg.ship_absorbed, { type: 'number', step: '0.01', min: 0 }), margin_target: inp(cfg.margin_target, { type: 'number', step: '1', min: 0, max: 90 }) };
+    const ch = Object.fromEntries(Object.entries(cfg.channels).map(([key, c]) => [key, { fee: inp(c.fee_pct, { type: 'number', step: '0.1', min: 0 }), fx: inp(c.fixed_fee, { type: 'number', step: '0.01', min: 0 }) }]));
+    const list = h('div'), sum = h('div', { class: 'e-note' });
+    const upd = () => { const tot = fixed.reduce((a, x) => a + num(x.amount), 0), hm = Math.max(1, num(k.hours_month.value)); sum.replaceChildren(h('b', {}, 'Total de custos fixos: ' + money(tot) + '/mês'), ` · dividido por ${hm} h produtivas = `, h('b', {}, money(tot / hm) + ' por hora de impressora'), ` · energia: ${money(num(k.watts.value) / 1000 * num(k.kwh_price.value))}/h`); };
+    const draw = () => { list.replaceChildren(...fixed.map((x, i) => h('div', { class: 'p-fx' }, inp(x.name, { maxlength: 40, placeholder: 'Nome do custo', oninput: e => { x.name = e.target.value; } }),
+      inp(x.amount, { type: 'number', step: '0.01', min: 0, placeholder: 'R$ / mês', oninput: e => { x.amount = num(e.target.value); upd(); } }), h('button', { class: 'btn red sm', onclick: () => { fixed.splice(i, 1); draw(); upd(); } }, '✕')))); upd(); };
+    k.hours_month.addEventListener('input', upd); k.watts.addEventListener('input', upd); k.kwh_price.addEventListener('input', upd);
+    draw();
+    t.replaceChildren(
+      h('div', { class: 'card', style: { marginBottom: '16px' } }, h('h3', {}, 'Custos fixos mensais'), h('p', { class: 'p-help' }, 'Gastos que existem mesmo sem vender nada. Não coloque aqui a energia da impressora (ela entra por kWh abaixo) nem o filamento (entra no custo de cada peça).'),
+        list, btn('＋ Adicionar custo fixo', 'sm', () => { fixed.push({ name: '', amount: 0 }); draw(); }), h('div', { style: { marginTop: '12px' } }), sum,
+        h('div', { class: 'row3' }, field('Horas produtivas por mês', k.hours_month, 'Quantas horas/mês suas impressoras realmente imprimem (todas somadas). Ex.: 1 impressora ~ 8 h/dia × 25 dias = 200 h.'),
+          field('Consumo da impressora (W)', k.watts, 'Média durante a impressão (cerca de 100–150 W em uma FDM comum).'), field('Preço do kWh (R$)', k.kwh_price, 'Veja na sua conta de luz (tarifa com impostos).'))),
+      h('div', { class: 'card', style: { marginBottom: '16px' } }, h('h3', {}, 'Parâmetros de custo e meta'),
+        h('div', { class: 'row3' }, field('Desperdício / falhas (%)', k.waste_pct, 'Suportes, purga e peças que falham. Aumenta material e energia.'), field('Mão de obra (R$/hora)', k.labor_hour, 'Quanto vale sua hora de acabamento/embalagem.'), field('Imposto sobre vendas (%)', k.tax_pct, 'Ex.: Simples Nacional / DAS. Use 0 se for MEI sem imposto por venda.')),
+        h('div', { class: 'row3' }, field('Embalagem padrão (R$)', k.packaging, 'Caixa, plástico-bolha, fita, etiqueta.'), field('Frete absorvido por venda (R$)', k.ship_absorbed, 'Frete que você paga e NÃO cobra do cliente.'), field('Margem de lucro alvo (%)', k.margin_target, 'Lucro líquido desejado em % do preço de venda.'))),
+      h('div', { class: 'card', style: { marginBottom: '16px' } }, h('h3', {}, 'Taxas de cada canal de venda'),
+        h('p', { class: 'p-help' }, 'Valores iniciais são estimativas e mudam com frequência: confira a comissão e a tarifa fixa por venda no painel de cada plataforma. Em “Site / Pix”, use o desconto que você dá no Pix (a loja oferece o desconto configurado em Configurações) e taxa de gateway, se houver.'),
+        tbl(['Canal', '>Comissão (% do preço)', '>Tarifa fixa por peça (R$)'], Object.entries(cfg.channels).map(([key, c]) => h('tr', {}, h('td', {}, h('b', {}, c.name)), h('td', { class: 'e-r' }, ch[key].fee), h('td', { class: 'e-r' }, ch[key].fx))), '')),
+      btn('Salvar parâmetros', 'sun', async () => {
+        const body = Object.fromEntries(Object.entries(k).map(([n, i]) => [n, num(i.value)])); body.fixed = fixed.filter(x => x.name.trim()).map(x => ({ name: x.name.trim(), amount: num(x.amount) }));
+        body.channels = Object.fromEntries(Object.entries(ch).map(([key, v]) => [key, { fee_pct: num(v.fee.value), fixed_fee: num(v.fx.value) }]));
+        await post('prof_config_save', body); toast('Parâmetros salvos ✓');
+      }));
+  }
 })();

@@ -9,6 +9,7 @@ if (!defined('ROOT')) {
     if ($a !== 'chan_ml_callback') fail('Acesso direto nao permitido', 403);
 }
 require_once dirname(__DIR__) . '/inc/erp_schema.php';
+require_once dirname(__DIR__) . '/inc/prof.php';
 erp_migrate();
 
 // ================= helpers =================
@@ -573,4 +574,41 @@ case 'chan_sku_save':
     db()->prepare('INSERT INTO sku_map(channel,sku,product_id) VALUES(?,?,?) ON CONFLICT(channel,sku) DO UPDATE SET product_id=excluded.product_id')->execute([$d['channel'], $sku, (int)$d['product_id']]);
     erp_audit('chan_sku_save', "{$d['channel']} $sku"); out(['ok' => 1]);
 case 'chan_sku_delete': db()->prepare('DELETE FROM sku_map WHERE id=?')->execute([(int)(erp_in()['id'] ?? 0)]); out(['ok' => 1]);
+
+// ---------- Lucro & Precificacao (prof_*) ----------
+case 'prof_config': out(prof_cfg());
+case 'prof_config_save':
+    $d = erp_in(); $cur = prof_cfg(); unset($cur['fixed_total'], $cur['fixed_hour'], $cur['energy_hour']);
+    $new = prof_clean_cfg($d, $cur); erp_set('prof_cfg', json_encode($new, JSON_UNESCAPED_UNICODE));
+    erp_audit('prof_config_save'); out(prof_cfg());
+case 'prof_calc':
+    $d = erp_in(); out(prof_calc(prof_cfg(), $d));
+case 'prof_get':
+    $pid = (int)($_GET['product_id'] ?? 0); $p = erp_one('SELECT id,name,price FROM products WHERE id=?', [$pid]); if (!$p) fail('Produto nao encontrado', 404);
+    $f = prof_ficha($pid); $cfg = prof_cfg();
+    $items = array_map(fn($i) => ['supply_id' => (int)$i['supply_id'], 'grams' => (float)$i['grams']], $f['items']);
+    out(['product' => $p, 'has' => $f['has'], 'items' => $items, 'params' => $f['params'], 'calc' => prof_calc($cfg, $f['params'] + ['items' => $items, 'price' => $p['price']]), 'cfg' => $cfg]);
+case 'prof_save':
+    $d = erp_in(); $pid = (int)($d['product_id'] ?? 0); if (!erp_val('SELECT 1 FROM products WHERE id=?', [$pid])) fail('Produto invalido');
+    $p = (array)($d['params'] ?? []); $cfg = prof_cfg();
+    $hours = prof_n($p['hours'] ?? 0, 0, 1000, 0); $post = prof_n($p['post_min'] ?? 0, 0, 10000, 0); $extra = prof_n($p['extra'] ?? 0, 0, 100000, 0);
+    $pack = ($p['packaging'] ?? '') === '' || $p['packaging'] === null ? null : prof_n($p['packaging'], 0, 1000, 0);
+    $mar = ($p['margin_pct'] ?? '') === '' || $p['margin_pct'] === null ? null : prof_n($p['margin_pct'], 0, 90, 0);
+    db()->prepare('INSERT INTO product_prof(product_id,hours,post_min,packaging,extra,margin_pct,updated_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(product_id) DO UPDATE SET hours=excluded.hours,post_min=excluded.post_min,packaging=excluded.packaging,extra=excluded.extra,margin_pct=excluded.margin_pct,updated_at=excluded.updated_at')
+        ->execute([$pid, $hours, $post, $pack, $extra, $mar, time()]);
+    // espelha no modulo "Custos e precos" antigo para os dois ficarem coerentes
+    db()->prepare('INSERT INTO product_cost(product_id,hours,packaging,extra,fee_pct,margin_pct) VALUES(?,?,?,?,?,?) ON CONFLICT(product_id) DO UPDATE SET hours=excluded.hours,packaging=excluded.packaging,extra=excluded.extra,fee_pct=excluded.fee_pct,margin_pct=excluded.margin_pct')
+        ->execute([$pid, $hours, $pack ?? $cfg['packaging'], $extra, $cfg['channels']['site']['fee_pct'] + $cfg['tax_pct'], $mar ?? $cfg['margin_target']]);
+    db()->prepare('DELETE FROM recipes WHERE product_id=?')->execute([$pid]);
+    foreach ((array)($d['items'] ?? []) as $it) if ((int)($it['supply_id'] ?? 0) && (float)($it['grams'] ?? 0) > 0)
+        db()->prepare('INSERT OR REPLACE INTO recipes(product_id,supply_id,grams) VALUES(?,?,?)')->execute([$pid, (int)$it['supply_id'], prof_n($it['grams'], 0, 100000, 0)]);
+    erp_audit('prof_save', (string)$pid); out(['ok' => 1]);
+case 'prof_apply':
+    $d = erp_in(); $price = round((float)($d['price'] ?? 0), 2); $pid = (int)($d['product_id'] ?? 0);
+    if ($price <= 0 || $price > 100000) fail('Preco invalido'); if (!erp_val('SELECT 1 FROM products WHERE id=?', [$pid])) fail('Produto invalido');
+    db()->prepare('UPDATE products SET price=? WHERE id=?')->execute([$price, $pid]); erp_audit('prof_apply', "$pid => $price"); out(['ok' => 1]);
+case 'prof_products': out(prof_products(prof_cfg()));
+case 'prof_panel':
+    $from = erp_date($_GET['from'] ?? null, date('Y-m-01')); $to = erp_date($_GET['to'] ?? null, date('Y-m-t'));
+    out(prof_panel(prof_cfg(), $from, $to, ($_GET['source'] ?? '') === 'lancado' ? 'lancado' : 'estimado'));
 }
