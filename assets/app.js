@@ -43,13 +43,14 @@ async function boot() {
 
 function layout() {
   const s = S.set;
-  const themeBtn = h('button', { class: 'iconbtn themebtn', title: 'Alternar Sol / Lua', onclick: () => {
-    const t = document.documentElement.dataset.theme === 'lua' ? 'sol' : 'lua';
-    document.documentElement.dataset.theme = t; ls.set('fl_theme', t); themeBtn.textContent = t === 'lua' ? '🌙' : '☀️';
-  } }, document.documentElement.dataset.theme === 'lua' ? '🌙' : '☀️');
+  const isDalt = () => document.documentElement.dataset.theme === 'dalt';
+  const themeBtn = h('button', { class: 'iconbtn themebtn' + (isDalt() ? ' on' : ''), title: 'Modo daltonismo: paleta e contraste adaptados', 'aria-label': 'Alternar modo daltonismo', 'aria-pressed': String(isDalt()), onclick: () => {
+    const on = !isDalt(); document.documentElement.dataset.theme = on ? 'dalt' : 'lua'; ls.set('fl_theme', on ? 'dalt' : 'lua');
+    themeBtn.setAttribute('aria-pressed', String(on)); themeBtn.classList.toggle('on', on); toast(on ? 'Modo daltonismo ativado' : 'Modo daltonismo desativado');
+  } }, h('span', { 'aria-hidden': 'true' }, '👁️'), h('small', {}, 'Daltonismo'));
   const search = h('input', { type: 'search', placeholder: 'Buscar peças, chaveiros, decoração...', oninput: e => { S.q = e.target.value.toLowerCase(); renderProducts(); } });
   const header = h('header', { class: 'top' }, h('div', { class: 'wrap' },
-    h('a', { class: 'brand', href: '#' }, h('img', { src: 'assets/logo.png', alt: s.store_name })),
+    h('a', { class: 'brand', href: '#' }, h('img', { src: 'assets/logo.png?v=3', alt: s.store_name })),
     h('nav', { class: 'links' }, h('a', { href: '#loja' }, 'Loja'), S.products.some(p => pic(p)) || S.posts.length ? h('a', { href: '#galeria' }, 'Galeria') : null, h('a', { href: '#orcamento' }, 'Orçamento'), h('a', { href: '#sobre' }, 'Sobre')),
     h('div', { class: 'search' }, icon('busca'), search),
     themeBtn,
@@ -63,7 +64,7 @@ function layout() {
         h('button', { class: 'btn moon', onclick: () => openChat() }, icon('chat'), 'Falar no chat'))),
     feat.length ? h('div', { class: 'showcase n' + feat.length }, ...feat.map((p, i) => h('a', { class: 'sc sc' + i, href: '#p=' + p.id, onclick: e => { e.preventDefault(); openProduct(p.id); } },
       pic(p) ? h('img', { src: pic(p), alt: p.name }) : icon('impressora', 'ph'), h('span', {}, h('b', {}, p.name), brl(p.price)))))
-      : h('img', { class: 'herologo', src: 'assets/logo.png', alt: s.store_name }));
+      : h('img', { class: 'herologo', src: 'assets/logo.png?v=3', alt: s.store_name }));
   const MK = [['ml_store', 'mercadolivre', 'Mercado Livre', 'mk-ml'], ['amazon_store', 'amazon', 'Amazon', 'mk-az'], ['shopee_store', 'shopee', 'Shopee', 'mk-sp']].filter(([k]) => s[k]);
   const mkt = h('section', { class: 'wrap mkt' }, h('div', { class: 'mkt-t' }, h('h2', {}, 'Vendemos no ', h('span', { class: 'grad' }, 'Mercado Livre, Shopee e Amazon')), h('p', {}, 'Prefere comprar pela sua plataforma favorita? Estamos lá, com a mesma qualidade e a proteção do marketplace.')),
     h('div', { class: 'mkt-g' }, ...MKALL.map(([k, i, n, cl]) => h(s[k] ? 'a' : 'div', s[k] ? { class: 'mk-card ' + cl, href: s[k], target: '_blank', rel: 'noopener nofollow' } : { class: 'mk-card ' + cl },
@@ -90,7 +91,7 @@ function layout() {
     h('div', { class: 'posts' }, ...gal.map(g => h('article', { class: 'post', onclick: g.go }, g.img && h('img', { src: g.img, alt: g.title, loading: 'lazy' }),
       h('div', { class: 'bd' }, g.date && h('time', {}, new Date(g.date * 1000).toLocaleDateString('pt-BR')), h('h3', {}, g.title), h('p', {}, g.text.length > 140 ? g.text.slice(0, 140) + '…' : g.text)))))) : null;
   const about = h('section', { class: 'sec wrap', id: 'sobre' }, h('div', { class: 'about2' },
-    h('div', { class: 'ab-pic' }, h('img', { src: 'assets/logo.png', alt: s.store_name }),
+    h('div', { class: 'ab-pic' }, h('img', { src: 'assets/logo.png?v=3', alt: s.store_name }),
       h('div', { class: 'ab-badges' }, h('span', {}, '💻 Engenheiro da Computação'), h('span', {}, '🖨️ Imprimindo desde 2023'), h('span', {}, '🎨 PLA e PETG'))),
     h('div', { class: 'ab-txt' }, h('h2', {}, 'Prazer, eu sou o ', h('span', { class: 'grad' }, 'Lucas')),
       ...String(s.about || '').split(/\n\s*\n/).filter(Boolean).map(t => h('p', {}, t)),
@@ -131,8 +132,21 @@ function card(p) {
       h('div', { class: 'price' }, brl(p.price), p.old_price > p.price && h('s', {}, brl(p.old_price))),
       h('button', { class: 'btn sun add', disabled: out, onclick: e => { e.stopPropagation(); buy(p); } }, icon('chat'), out ? 'Esgotado' : 'Comprar')));
 }
-function openOv(content) { const ov = $('#ov'); ov.replaceChildren(content); ov.classList.add('on'); }
-function closeOv() { $('#ov').classList.remove('on'); history.replaceState(null, '', location.pathname); }
+let lastFocus = null;
+function openOv(content) {
+  const ov = $('#ov'); lastFocus = document.activeElement; ov.replaceChildren(content); ov.classList.add('on');
+  if (content.classList && content.classList.contains('modal')) { content.setAttribute('role', 'dialog'); content.setAttribute('aria-modal', 'true'); const x = content.querySelector('.x'); if (x) { x.setAttribute('aria-label', 'Fechar'); x.focus(); } }
+}
+function closeOv() { $('#ov').classList.remove('on'); history.replaceState(null, '', location.pathname); if (lastFocus && lastFocus.focus) { try { lastFocus.focus(); } catch (e) {} } }
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if ($('#ov') && $('#ov').classList.contains('on')) closeOv(); else if (typeof C !== 'undefined' && C.open) toggleChat(false);
+});
+// imagem que nao carrega (arquivo removido/URL ruim): troca pelo icone da impressora em vez de mostrar o texto alternativo
+document.addEventListener('error', e => {
+  const im = e.target; if (!im || im.tagName !== 'IMG' || im.dataset.fb) return;
+  im.dataset.fb = '1'; im.removeAttribute('srcset'); im.src = 'assets/icons/impressora.png'; im.classList.add('ph');
+}, true);
 function openProduct(id) {
   const p = prodById(id); if (!p) return; history.replaceState(null, '', '#p=' + id);
   const imgs = p.images.length ? p.images : [null];

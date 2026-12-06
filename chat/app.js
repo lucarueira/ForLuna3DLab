@@ -97,7 +97,7 @@ function toLogin(msg) {
   });
   email.addEventListener('keydown', e => { if (e.key === 'Enter') btn.click(); });
   root().replaceChildren(h('div', { class: 'screen' }, h('div', { class: 'login' },
-    h('img', { class: 'logo', src: '../assets/logo.png', alt: 'For Luna 3D Lab' }), h('h1', {}, 'Entrar'),
+    h('img', { class: 'logo', src: '../assets/logo.png?v=3', alt: 'For Luna 3D Lab' }), h('h1', {}, 'Entrar'),
     h('p', {}, 'Acesso exclusivo ao atendimento. Enviaremos um código de 6 dígitos para o seu e-mail.'), email, err, btn)));
 }
 function askCode(email) {

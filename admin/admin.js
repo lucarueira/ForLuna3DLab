@@ -87,7 +87,7 @@
         Admin.csrf = r.csrf; Admin.user = r.user; buildShell();
       }
       catch (x) { err.textContent = x.message; btn.disabled = false; p.value = ''; p.focus(); }
-    } }, h('img', { class: 'logo', src: '../assets/logo.png', alt: 'For Luna 3D Lab' }), h('h1', {}, 'Painel ', h('span', { class: 'grad' }, 'Administrativo')), h('p', {}, 'Acesso restrito à equipe.'), u, p, err, btn, h('a', { href: '#', class: 'forgot', onclick: e => { e.preventDefault(); forgot(u.value.trim()); } }, 'Esqueci minha senha'));
+    } }, h('img', { class: 'logo', src: '../assets/logo.png?v=3', alt: 'For Luna 3D Lab' }), h('h1', {}, 'Painel ', h('span', { class: 'grad' }, 'Administrativo')), h('p', {}, 'Acesso restrito à equipe.'), u, p, err, btn, h('a', { href: '#', class: 'forgot', onclick: e => { e.preventDefault(); forgot(u.value.trim()); } }, 'Esqueci minha senha'));
     root().replaceChildren(h('div', { class: 'login' }, form));
   }
   // esqueci a senha: 1) e-mail -> codigo  2) codigo + nova senha
@@ -98,7 +98,7 @@
     const back = h('a', { href: '#', class: 'forgot', onclick: e => { e.preventDefault(); showLogin(); } }, '← Voltar ao login');
     const form = h('form', { onsubmit: async e => { e.preventDefault(); err.textContent = ''; btn.disabled = true;
       try { await api('forgot', { email: em.value.trim() }); stepTwo(em.value.trim()); } catch (x) { err.textContent = x.message; btn.disabled = false; } } },
-      h('img', { class: 'logo', src: '../assets/logo.png', alt: 'For Luna 3D Lab' }), h('h1', {}, 'Recuperar ', h('span', { class: 'grad' }, 'senha')),
+      h('img', { class: 'logo', src: '../assets/logo.png?v=3', alt: 'For Luna 3D Lab' }), h('h1', {}, 'Recuperar ', h('span', { class: 'grad' }, 'senha')),
       h('p', {}, 'Informe seu e-mail. Se ele for o do administrador, enviaremos um código de 6 dígitos.'), em, err, info, btn, back);
     root().replaceChildren(h('div', { class: 'login' }, form));
   }
@@ -113,7 +113,7 @@
       btn.disabled = true;
       try { await api('reset', { email, code: c.value, password: p1.value }); showLogin('Senha alterada! Entre com a nova senha.'); }
       catch (x) { err.textContent = x.message; btn.disabled = false; } } },
-      h('img', { class: 'logo', src: '../assets/logo.png', alt: 'For Luna 3D Lab' }), h('h1', {}, 'Nova ', h('span', { class: 'grad' }, 'senha')),
+      h('img', { class: 'logo', src: '../assets/logo.png?v=3', alt: 'For Luna 3D Lab' }), h('h1', {}, 'Nova ', h('span', { class: 'grad' }, 'senha')),
       h('p', {}, 'Se o e-mail estiver correto, o código chegou (vale 15 minutos). Veja também o spam.'), c, p1, p2, err, btn,
       h('a', { href: '#', class: 'forgot', onclick: e => { e.preventDefault(); forgot(email); } }, 'Reenviar código'));
     root().replaceChildren(h('div', { class: 'login' }, form));
@@ -131,14 +131,14 @@
       e.preventDefault(); err.textContent = ''; btn.disabled = true;
       try { const r = await api('login_verify', { code: c.value }); Admin.csrf = r.csrf; Admin.user = r.user; buildShell(); }
       catch (x) { err.textContent = x.message; btn.disabled = false; c.value = ''; c.focus(); if (/Faca login|expirado/i.test(x.message)) setTimeout(() => showLogin(x.message), 1200); }
-    } }, h('img', { class: 'logo', src: '../assets/logo.png', alt: 'For Luna 3D Lab' }), h('h1', {}, 'Verificação ', h('span', { class: 'grad' }, 'em duas etapas')),
+    } }, h('img', { class: 'logo', src: '../assets/logo.png?v=3', alt: 'For Luna 3D Lab' }), h('h1', {}, 'Verificação ', h('span', { class: 'grad' }, 'em duas etapas')),
       h('p', {}, `Enviamos um código de 6 dígitos para ${email}. Ele vale por 10 minutos.`), c, err, info, btn, resend);
     root().replaceChildren(h('div', { class: 'login' }, form));
   }
 
   function buildShell() {
     const nav = h('nav', { class: 'nav', id: 'nav' });
-    const side = h('aside', { class: 'side', id: 'side' }, h('div', { class: 'brand' }, h('img', { src: '../assets/logo.png', alt: '' }), h('div', {}, h('b', {}, 'Painel'), h('small', {}, 'For Luna 3D Lab'))), nav,
+    const side = h('aside', { class: 'side', id: 'side' }, h('div', { class: 'brand' }, h('img', { src: '../assets/logo.png?v=3', alt: '' }), h('div', {}, h('b', {}, 'Painel'), h('small', {}, 'For Luna 3D Lab'))), nav,
       h('div', { class: 'foot' }, h('span', {}, '👤 ', Admin.user), h('a', { href: '../', target: '_blank' }, '↗ Ver loja')));
     const bar = h('div', { class: 'bar' }, h('button', { class: 'burger', onclick: () => side.classList.toggle('open') }, '☰'), h('b', { id: 'ptitle' }, 'Painel'));
     root().replaceChildren(h('div', { class: 'app' }, side, h('div', { class: 'main' }, bar, h('div', { id: 'page' }))));

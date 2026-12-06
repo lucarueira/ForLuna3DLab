@@ -14,10 +14,10 @@ $v = max(@filemtime(__DIR__ . '/assets/app.js'), @filemtime(__DIR__ . '/assets/s
 <meta name="theme-color" content="#070912">
 <meta property="og:title" content="<?= htmlspecialchars($name) ?>">
 <meta property="og:description" content="<?= htmlspecialchars($desc) ?>">
-<meta property="og:image" content="assets/logo.jpg">
+<meta property="og:image" content="assets/logo.jpg?v=3">
 <link rel="icon" href="assets/favicon.png">
 <link rel="stylesheet" href="assets/style.css?v=<?= $v ?>">
-<script src="assets/theme.js"></script>
+<script src="assets/theme.js?v=<?= $v ?>"></script>
 </head>
 <body>
 <div id="app"></div>

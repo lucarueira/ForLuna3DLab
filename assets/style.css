@@ -1,5 +1,4 @@
 :root{--bg:#070912;--bg2:#0b1020;--card:#101730;--card2:#151d3b;--line:#23305a;--tx:#eef1ff;--mut:#9aa6d1;--sun:#ff9d1c;--sun2:#ffcf4d;--moon:#3da5ff;--moon2:#7cc4ff;--ok:#2fd27a;--bad:#ff5d6c;--glow:0 0 28px rgba(61,165,255,.25);--r:18px}
-[data-theme=sol]{--bg:#fff8ee;--bg2:#fff1db;--card:#ffffff;--card2:#fff6e8;--line:#f0d9b5;--tx:#1d1a33;--mut:#6b6684;--glow:0 6px 28px rgba(255,157,28,.22)}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
 body{margin:0;font-family:'Segoe UI',system-ui,-apple-system,Roboto,sans-serif;background:var(--bg);color:var(--tx);line-height:1.5;overflow-x:hidden}
 body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(60% 50% at 12% 0%,rgba(255,157,28,.16),transparent 70%),radial-gradient(60% 50% at 90% 10%,rgba(61,165,255,.18),transparent 70%)}
@@ -19,7 +18,8 @@ header.top{position:sticky;top:0;z-index:50;backdrop-filter:blur(14px);backgroun
 .iconbtn:hover{border-color:var(--sun);transform:translateY(-2px);box-shadow:var(--glow)}
 .iconbtn img{width:30px;height:30px;object-fit:contain}
 .iconbtn .n{position:absolute;top:-6px;right:-6px;background:var(--sun);color:#111;font-weight:800;font-size:.72rem;min-width:20px;height:20px;border-radius:99px;display:grid;place-items:center;padding:0 5px}
-.themebtn{font-size:1.3rem}
+.themebtn{width:auto;padding:0 14px;gap:7px;display:flex;align-items:center;font-size:1.15rem}.themebtn small{font-weight:800;font-size:.78rem;color:var(--tx)}.themebtn.on{border-color:var(--sun);box-shadow:var(--glow)}
+@media(max-width:620px){.themebtn small{display:none}.themebtn{padding:0;width:46px;justify-content:center}}
 nav.links{display:flex;gap:4px}
 nav.links a{padding:8px 12px;border-radius:99px;text-decoration:none;color:var(--mut);font-weight:600;font-size:.92rem}
 nav.links a:hover{color:var(--tx);background:var(--card)}
@@ -244,3 +244,33 @@ div.mk-card{cursor:default}div.mk-card:hover{transform:none;box-shadow:none}
 .ab-txt h2{margin:0 0 12px;font-size:clamp(1.5rem,3vw,2.2rem);font-weight:900}
 .ab-txt p{color:var(--mut);font-size:1.02rem;line-height:1.7;margin:0 0 12px}
 @media(max-width:800px){.about2{grid-template-columns:1fr;padding:22px;text-align:left}.ab-pic img{max-width:200px}}
+
+/* MODO DALTONISMO: paleta Okabe-Ito (distinguivel em protanopia/deuteranopia/tritanopia), mais contraste, sem depender de verde/vermelho */
+:root[data-theme=dalt]{--bg:#000000;--bg2:#0a0f1f;--card:#0f1730;--card2:#16204a;--line:#6b7bb8;--tx:#ffffff;--mut:#d3daf2;--sun:#E69F00;--sun2:#F0E442;--moon:#56B4E9;--moon2:#8fd0f5;--ok:#56B4E9;--bad:#F0E442;--glow:0 0 0 2px rgba(240,228,66,.55)}
+[data-theme=dalt] body::before{background:none}
+[data-theme=dalt] a{text-decoration:underline;text-underline-offset:3px}
+[data-theme=dalt] .brand,[data-theme=dalt] nav.links a,[data-theme=dalt] .btn,[data-theme=dalt] .sc,[data-theme=dalt] .mk-card,[data-theme=dalt] .heromk a,[data-theme=dalt] .buybtn,[data-theme=dalt] .fab{text-decoration:none}
+[data-theme=dalt] :focus-visible{outline:3px solid #F0E442;outline-offset:3px}
+[data-theme=dalt] .card,[data-theme=dalt] .post,[data-theme=dalt] .quote,[data-theme=dalt] .about2,[data-theme=dalt] .mk-card,[data-theme=dalt] .chat{border-width:2px}
+[data-theme=dalt] .btn.sun{background:#E69F00;color:#000;box-shadow:none;border:2px solid #fff}
+[data-theme=dalt] .btn.moon{background:#0072B2;color:#fff;box-shadow:none;border:2px solid #fff}
+[data-theme=dalt] .chip.on{background:#E69F00;color:#000;border:2px solid #fff}
+[data-theme=dalt] .grad{background:none;color:#F0E442;-webkit-text-fill-color:#F0E442}
+[data-theme=dalt] .price{color:#F0E442}
+[data-theme=dalt] .badge{background:#F0E442;color:#000}[data-theme=dalt] .badge.b2{background:#56B4E9;color:#000}
+[data-theme=dalt] .notice{background:#0072B2;color:#fff}
+[data-theme=dalt] .m.user{background:#0072B2;color:#fff}
+[data-theme=dalt] .m.admin{border-width:2px}
+[data-theme=dalt] .err{color:#F0E442;font-weight:700}[data-theme=dalt] .err:not(:empty)::before{content:"! ";font-weight:900}
+[data-theme=dalt] .hint{color:#56B4E9;font-weight:700}[data-theme=dalt] .hint::before{content:"+ ";font-weight:900}
+[data-theme=dalt] .fab{background:#E69F00;border:3px solid #fff}[data-theme=dalt] .fab .n{background:#F0E442;color:#000}
+
+/* revisao: topo no celular (busca em linha propria) e destaques legiveis */
+@media(max-width:700px){
+  .top .wrap{flex-wrap:wrap;gap:8px}
+  .top .search{order:9;flex:1 0 100%;max-width:none;margin:0}
+  .top .brand{margin-right:auto}
+  .sc span{font-size:.72rem;padding:22px 7px 6px}.sc span b{display:none}
+  .sc span{justify-content:flex-start}
+}
+.card .pic img.ph,.sc img.ph{object-fit:contain}

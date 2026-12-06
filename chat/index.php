@@ -16,8 +16,7 @@ $v = max(@filemtime(__DIR__ . '/app.js'), @filemtime(__DIR__ . '/app.css')) ?: 1
 <meta name="apple-mobile-web-app-title" content="Chat Luna">
 <meta name="format-detection" content="telephone=no">
 <meta name="robots" content="noindex,nofollow">
-<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000">
 <title>Chat · For Luna</title>
 <link rel="manifest" href="manifest.php">
 <link rel="apple-touch-icon" href="icon-180.png">
