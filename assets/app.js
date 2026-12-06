@@ -60,8 +60,7 @@ function layout() {
     h('div', {}, h('h1', {}, ...splitGrad(s.hero_title)), h('p', {}, s.hero_sub),
       h('div', { class: 'cta' },
         h('a', { class: 'btn sun', href: '#loja' }, icon('sacola'), 'Ver produtos'),
-        h('button', { class: 'btn moon', onclick: () => openChat() }, icon('chat'), 'Falar no chat')),
-      h('div', { class: 'heromk' }, h('small', {}, 'Vendemos também no'), ...MKALL.map(([k, i, n]) => s[k] ? h('a', { href: s[k], target: '_blank', rel: 'noopener nofollow', title: n }, icon(i)) : h('span', { title: n }, icon(i))))),
+        h('button', { class: 'btn moon', onclick: () => openChat() }, icon('chat'), 'Falar no chat'))),
     feat.length ? h('div', { class: 'showcase n' + feat.length }, ...feat.map((p, i) => h('a', { class: 'sc sc' + i, href: '#p=' + p.id, onclick: e => { e.preventDefault(); openProduct(p.id); } },
       pic(p) ? h('img', { src: pic(p), alt: p.name }) : icon('impressora', 'ph'), h('span', {}, h('b', {}, p.name), brl(p.price)))))
       : h('img', { class: 'herologo', src: 'assets/logo.png', alt: s.store_name }));
@@ -130,7 +129,6 @@ function card(p) {
     h('div', { class: 'pic' }, pic(p) ? h('img', { src: pic(p), alt: p.name, loading: 'lazy' }) : icon('impressora', 'ph')),
     h('div', { class: 'bd' }, cat && h('span', { class: 'cat' }, cat.name), h('h3', {}, p.name),
       h('div', { class: 'price' }, brl(p.price), p.old_price > p.price && h('s', {}, brl(p.old_price))),
-      (p.ml_url || p.amazon_url || p.shopee_url) ? h('div', { class: 'cardmk' }, h('small', {}, 'Também em:'), ...[['ml_url', 'mercadolivre'], ['amazon_url', 'amazon'], ['shopee_url', 'shopee']].filter(([k]) => p[k]).map(([k, i]) => icon(i))) : null,
       h('button', { class: 'btn sun add', disabled: out, onclick: e => { e.stopPropagation(); buy(p); } }, icon('chat'), out ? 'Esgotado' : 'Comprar')));
 }
 function openOv(content) { const ov = $('#ov'); ov.replaceChildren(content); ov.classList.add('on'); }
