@@ -27,8 +27,7 @@ async function api(a, opts = {}, qs = '') {
 }
 function toast(t) { const e = h('div', { class: 'toast' }, t); document.body.append(e); setTimeout(() => e.remove(), 2800); }
 
-const S = { cat: null, cats: [], products: [], posts: [], set: {}, filter: 'all', q: '', cart: ls.get('fl_cart', []) };
-const saveCart = () => { ls.set('fl_cart', S.cart); renderCartBadge(); };
+const S = { cat: null, cats: [], products: [], posts: [], set: {}, filter: 'all', q: '', sort: 'new' };
 const prodById = id => S.products.find(p => p.id == id);
 const pic = p => (p.images && p.images[0]) || null;
 
@@ -38,7 +37,7 @@ async function boot() {
   Object.assign(S, { cats: S.cat.categories, products: S.cat.products, posts: S.cat.posts, set: S.cat.settings });
   document.title = `${S.set.store_name} — Impressão 3D sob medida`;
   app.append(...layout());
-  renderProducts(); renderCartBadge(); calcQuote(); initChat();
+  renderProducts(); calcQuote(); initChat();
   const m = location.hash.match(/p=(\d+)/); if (m && prodById(m[1])) openProduct(+m[1]);
 }
 
@@ -54,7 +53,7 @@ function layout() {
     h('nav', { class: 'links' }, h('a', { href: '#loja' }, 'Loja'), h('a', { href: '#galeria' }, 'Galeria'), h('a', { href: '#orcamento' }, 'Orçamento'), h('a', { href: '#sobre' }, 'Sobre')),
     h('div', { class: 'search' }, icon('busca'), search),
     themeBtn,
-    h('button', { class: 'iconbtn', title: 'Carrinho', onclick: openCart }, icon('carrinho'), h('span', { class: 'n', id: 'cartn' }, '0'))));
+    h('button', { class: 'iconbtn', title: 'Falar com a loja', onclick: () => openChat() }, icon('chat'))));
   const feat = S.products.slice(0, 3);
   const hero = h('div', { class: 'wrap hero' },
     h('div', {}, h('h1', {}, ...splitGrad(s.hero_title)), h('p', {}, s.hero_sub),
@@ -67,11 +66,9 @@ function layout() {
   const MK = [['ml_store', 'mercadolivre', 'Mercado Livre', 'mk-ml'], ['amazon_store', 'amazon', 'Amazon', 'mk-az'], ['shopee_store', 'shopee', 'Shopee', 'mk-sp']].filter(([k]) => s[k]);
   const mkt = MK.length ? h('section', { class: 'wrap mkt' }, h('div', { class: 'mkt-t' }, h('h2', {}, 'Compre também nos ', h('span', { class: 'grad' }, 'marketplaces')), h('p', {}, 'Prefere comprar pela sua plataforma favorita? Estamos lá, com a mesma qualidade.')),
     h('div', { class: 'mkt-g' }, ...MK.map(([k, i, n, cl]) => h('a', { class: 'mk-card ' + cl, href: s[k], target: '_blank', rel: 'noopener nofollow' }, icon(i), h('span', {}, h('b', {}, n), h('small', {}, 'Ir para nossa loja ↗')))))) : null;
-  const trust = h('div', { class: 'wrap trust' },
-    ...[['entrega', 'Envio p/ todo Brasil', 'Rastreio no seu pedido'], ['cartao', 'Pix com desconto', `${s.pix_discount || 0}% off à vista`], ['suporte', 'Atendimento no chat', 'Resposta rápida'], ['garantia', 'Qualidade garantida', 'Acabamento caprichado']]
-      .map(([i, a, b]) => h('div', {}, icon(i), h('div', {}, h('b', {}, a), h('span', {}, b)))));
-  const shop = h('section', { class: 'sec wrap', id: 'loja' }, h('h2', {}, 'Nossa ', h('span', { class: 'grad' }, 'loja')), h('p', { class: 'sub' }, 'Peças prontas e itens sob encomenda, todos impressos aqui no laboratório.'),
-    h('div', { class: 'chips', id: 'chips' }), h('div', { class: 'grid', id: 'grid' }));
+  const shop = h('section', { class: 'sec wrap', id: 'loja' }, h('h2', {}, 'Escolha e ', h('span', { class: 'grad' }, 'compre pelo chat')),
+    h('div', { class: 'toolbar' }, h('div', { class: 'chips', id: 'chips' }), h('select', { class: 'sortsel', title: 'Ordenar', onchange: e => { S.sort = e.target.value; renderProducts(); } },
+      h('option', { value: 'new' }, 'Mais novos'), h('option', { value: 'asc' }, 'Menor preço'), h('option', { value: 'desc' }, 'Maior preço'), h('option', { value: 'az' }, 'A–Z'))), h('div', { class: 'grid', id: 'grid' }));
   const quote = h('section', { class: 'sec wrap', id: 'orcamento' }, h('div', { class: 'quote' },
     h('div', {}, h('h2', {}, 'Orçamento ', h('span', { class: 'grad' }, 'instantâneo')), h('p', { class: 'sub' }, 'Tem um modelo 3D? Estime o valor agora e envie o arquivo no chat para confirmarmos.'),
       h('div', { class: 'row2' },
@@ -85,19 +82,16 @@ function layout() {
   const posts = S.posts.length ? h('section', { class: 'sec wrap', id: 'galeria' }, h('h2', {}, 'Galeria de ', h('span', { class: 'grad' }, 'trabalhos')), h('p', { class: 'sub' }, 'Peças que já saíram da nossa impressora. Gostou de alguma? Peça uma igual ou personalizada.'),
     h('div', { class: 'posts' }, ...S.posts.map(p => h('article', { class: 'post', onclick: () => openPost(p) }, p.image && h('img', { src: p.image, alt: p.title, loading: 'lazy' }),
       h('div', { class: 'bd' }, h('time', {}, new Date(p.created_at * 1000).toLocaleDateString('pt-BR')), h('h3', {}, p.title), h('p', {}, p.body.length > 140 ? p.body.slice(0, 140) + '…' : p.body)))))) : null;
-  const about = h('section', { class: 'sec wrap', id: 'sobre' }, h('div', { class: 'about' }, h('img', { src: 'assets/logo.png', alt: '' }),
-    h('div', {}, h('h2', {}, 'Sobre a ', h('span', { class: 'grad' }, 'For Luna 3D Lab')), h('p', { class: 'sub' }, s.about),
-      MK.length ? h('div', { class: 'market' }, h('b', {}, 'Também estamos em:'), ...MK.map(([k, i, n]) => h('a', { href: s[k], target: '_blank', rel: 'noopener nofollow', title: n }, icon(i)))) : null)));
   const footer = h('footer', {}, h('div', { class: 'wrap' },
-    h('div', {}, h('img', { class: 'seal', src: 'assets/selo.png', alt: 'Site verificado e seguro' }), h('p', {}, s.tagline)),
+    h('div', {}, h('img', { class: 'seal', src: 'assets/selo.png', alt: 'Site verificado e seguro' }), h('p', {}, s.about)),
     h('div', {}, h('h4', {}, 'Contato'), h('ul', {}, s.whatsapp && h('li', {}, icon('whatsapp'), h('a', { href: 'https://wa.me/' + s.whatsapp.replace(/\D/g, ''), target: '_blank', rel: 'noopener' }, 'WhatsApp')),
       s.instagram && h('li', {}, icon('instagram'), h('a', { href: s.instagram.startsWith('http') ? s.instagram : 'https://instagram.com/' + s.instagram.replace('@', ''), target: '_blank', rel: 'noopener' }, 'Instagram')),
       s.email && h('li', {}, icon('email'), h('a', { href: 'mailto:' + s.email }, s.email)), h('li', {}, icon('chat'), h('a', { href: '#', onclick: e => { e.preventDefault(); openChat(); } }, 'Chat da loja')))),
-    h('div', {}, h('h4', {}, 'Compra segura'), h('ul', {}, h('li', {}, icon('escudo'), 'Pagamento Pix pelo chat'), h('li', {}, icon('caixa'), 'Embalagem reforçada'), h('li', {}, icon('troca'), 'Troca em caso de defeito'))),
+    h('div', {}, h('h4', {}, 'Compra segura'), h('ul', {}, h('li', {}, icon('escudo'), 'Pix pelo chat, sem cadastro'), h('li', {}, icon('caixa'), 'Embalagem reforçada'), h('li', {}, icon('entrega'), 'Envio para todo o Brasil'))),
     h('div', { class: 'copy' }, `© ${new Date().getFullYear()} ${s.store_name}. Todos os direitos reservados.`)));
   const notice = s.notice ? h('div', { class: 'notice' }, s.notice) : null;
-  return [notice, header, hero, shop, mkt, posts, trust, quote, about, footer, h('div', { class: 'ov', id: 'ov', onclick: e => { if (e.target.id === 'ov') closeOv(); } }),
-    h('aside', { class: 'drawer', id: 'drawer' }), chatShell()].filter(Boolean);
+  return [notice, header, hero, shop, mkt, posts, quote, footer, h('div', { class: 'ov', id: 'ov', onclick: e => { if (e.target.id === 'ov') closeOv(); } }),
+    chatShell()].filter(Boolean);
 }
 const splitGrad = t => { const w = t.split(' '); const n = Math.max(1, Math.ceil(w.length / 3)); return [w.slice(0, -n).join(' ') + ' ', h('span', { class: 'grad' }, w.slice(-n).join(' '))]; };
 const field = (l, i) => h('div', { class: 'field' }, h('label', {}, l), i);
@@ -108,6 +102,8 @@ function renderProducts() {
   chips.replaceChildren(h('button', { class: 'chip' + (S.filter === 'all' ? ' on' : ''), onclick: () => { S.filter = 'all'; renderProducts(); } }, 'Tudo'),
     ...S.cats.filter(c => S.products.some(p => p.category_id == c.id)).map(c => h('button', { class: 'chip' + (S.filter == c.id ? ' on' : ''), onclick: () => { S.filter = c.id; renderProducts(); } }, c.name)));
   const list = S.products.filter(p => (S.filter === 'all' || p.category_id == S.filter) && (!S.q || (p.name + ' ' + p.description).toLowerCase().includes(S.q)));
+  const by = { new: (a, b) => b.id - a.id, asc: (a, b) => a.price - b.price, desc: (a, b) => b.price - a.price, az: (a, b) => a.name.localeCompare(b.name, 'pt-BR') };
+  list.sort(by[S.sort] || by.new);
   grid.replaceChildren(...(list.length ? list.map(card) : [h('div', { class: 'empty' }, S.products.length ? 'Nada encontrado.' : 'Em breve novidades por aqui! Fale com a gente no chat para pedir sob medida. 🌙')]));
 }
 function card(p) {
@@ -120,27 +116,26 @@ function card(p) {
     h('div', { class: 'bd' }, cat && h('span', { class: 'cat' }, cat.name), h('h3', {}, p.name),
       h('div', { class: 'price' }, brl(p.price), p.old_price > p.price && h('s', {}, brl(p.old_price))),
       (p.ml_url || p.amazon_url || p.shopee_url) ? h('div', { class: 'cardmk' }, h('small', {}, 'Também em:'), ...[['ml_url', 'mercadolivre'], ['amazon_url', 'amazon'], ['shopee_url', 'shopee']].filter(([k]) => p[k]).map(([k, i]) => icon(i))) : null,
-      h('button', { class: 'btn sun sm add', disabled: out, onclick: e => { e.stopPropagation(); addCart(p.id); } }, icon('carrinho'), out ? 'Esgotado' : 'Adicionar')));
+      h('button', { class: 'btn sun add', disabled: out, onclick: e => { e.stopPropagation(); buy(p); } }, icon('chat'), out ? 'Esgotado' : 'Comprar')));
 }
 function openOv(content) { const ov = $('#ov'); ov.replaceChildren(content); ov.classList.add('on'); }
 function closeOv() { $('#ov').classList.remove('on'); history.replaceState(null, '', location.pathname); }
 function openProduct(id) {
   const p = prodById(id); if (!p) return; history.replaceState(null, '', '#p=' + id);
-  let qty = 1; const imgs = p.images.length ? p.images : [null];
+  const imgs = p.images.length ? p.images : [null];
   const main = h('div', { class: 'main' }); const thumbs = h('div', { class: 'thumbs' });
   const show = i => { main.replaceChildren(imgs[i] ? h('img', { src: imgs[i], alt: p.name }) : icon('impressora', 'ph')); [...thumbs.children].forEach((t, k) => t.classList.toggle('on', k === i)); };
   if (imgs.length > 1) imgs.forEach((u, i) => thumbs.append(h('img', { src: u, alt: '', onclick: () => show(i) })));
   show(0);
-  const qv = h('span', {}, '1'); const out = p.stock !== null && p.stock <= 0 && !p.made_to_order;
+  const out = p.stock !== null && p.stock <= 0 && !p.made_to_order;
   const mk = [['ml_url', 'mercadolivre', 'Mercado Livre', 'mk-ml'], ['amazon_url', 'amazon', 'Amazon', 'mk-az'], ['shopee_url', 'shopee', 'Shopee', 'mk-sp']].filter(([k]) => p[k]);
   openOv(h('div', { class: 'modal' }, h('button', { class: 'x', onclick: closeOv }, '✕'), h('div', { class: 'pm' }, h('div', { class: 'gal' }, main, thumbs),
     h('div', { class: 'info' }, h('h2', {}, p.name), h('div', { class: 'price' }, brl(p.price), p.old_price > p.price && h('s', {}, brl(p.old_price))),
       S.set.pix_discount > 0 && h('div', { class: 'hint' }, `No Pix: ${brl(p.price * (1 - S.set.pix_discount / 100))} (${S.set.pix_discount}% off)`),
       p.material && h('div', {}, h('b', {}, 'Material: '), p.material), p.made_to_order && h('div', { class: 'hint' }, 'Impresso sob encomenda — prazo combinado no chat.'),
       h('p', { class: 'desc' }, p.description),
-      h('div', { class: 'qty' }, h('button', { onclick: () => { qty = Math.max(1, qty - 1); qv.textContent = qty; } }, '−'), qv, h('button', { onclick: () => { qty = Math.min(99, qty + 1); qv.textContent = qty; } }, '+')),
-      h('div', { class: 'cta', style: 'margin:0' }, h('button', { class: 'btn sun', disabled: out, onclick: () => { addCart(p.id, qty); closeOv(); openCart(); } }, icon('carrinho'), out ? 'Esgotado' : 'Comprar'),
-        h('button', { class: 'btn moon', onclick: () => { closeOv(); openChat(`Olá! Tenho interesse em: ${p.name} (${brl(p.price)}).`); } }, icon('chat'), 'Perguntar no chat')),
+      h('div', { class: 'cta', style: 'margin:0' }, h('button', { class: 'btn sun', disabled: out, onclick: () => { closeOv(); buy(p); } }, icon('chat'), out ? 'Esgotado' : 'Comprar agora'),
+        waLink(p) && h('a', { class: 'btn ghost', href: waLink(p), target: '_blank', rel: 'noopener' }, icon('whatsapp'), 'WhatsApp')),
       mk.length ? h('div', { class: 'buyat' }, h('small', {}, 'Prefere comprar em outra plataforma?'), ...mk.map(([k, i, n, cl]) => h('a', { class: 'buybtn ' + cl, href: p[k], target: '_blank', rel: 'noopener nofollow' }, icon(i), h('span', {}, 'Comprar no ' + n), h('em', {}, '↗')))) : null))));
 }
 
@@ -150,39 +145,10 @@ function openPost(p) {
       h('button', { class: 'btn sun', onclick: () => { closeOv(); openChat(`Olá! Vi o trabalho "${p.title}" na galeria e quero uma peça igual ou parecida.`); } }, icon('chat'), 'Quero um igual'))));
 }
 
-// ---------- carrinho ----------
-function addCart(id, q = 1) { const it = S.cart.find(c => c.id == id); if (it) it.qty = Math.min(99, it.qty + q); else S.cart.push({ id, qty: q }); saveCart(); toast('Adicionado ao carrinho 🛒'); }
-function renderCartBadge() { const n = S.cart.reduce((a, c) => a + c.qty, 0); const e = $('#cartn'); if (e) { e.textContent = n; e.style.display = n ? '' : 'none'; } }
-const cartTotal = () => S.cart.reduce((a, c) => a + (prodById(c.id)?.price || 0) * c.qty, 0);
-function openCart() {
-  S.cart = S.cart.filter(c => prodById(c.id)); const d = $('#drawer'); d.classList.add('on');
-  const rows = S.cart.map(c => { const p = prodById(c.id); return h('div', { class: 'ci' }, pic(p) ? h('img', { src: pic(p), alt: '' }) : icon('impressora'),
-    h('div', {}, h('b', {}, p.name), h('span', { class: 'price' }, brl(p.price * c.qty)), h('div', { class: 'qty', style: 'margin-top:4px' },
-      h('button', { onclick: () => { c.qty--; if (c.qty < 1) S.cart = S.cart.filter(x => x !== c); saveCart(); openCart(); } }, '−'), h('span', {}, c.qty),
-      h('button', { onclick: () => { c.qty = Math.min(99, c.qty + 1); saveCart(); openCart(); } }, '+'))),
-    h('button', { class: 'rm', onclick: () => { S.cart = S.cart.filter(x => x !== c); saveCart(); openCart(); } }, 'remover')); });
-  const t = cartTotal();
-  d.replaceChildren(h('header', {}, h('h3', {}, 'Seu carrinho'), h('button', { class: 'iconbtn', onclick: () => d.classList.remove('on') }, '✕')),
-    h('div', { class: 'items' }, ...(rows.length ? rows : [h('div', { class: 'empty' }, 'Carrinho vazio.')])),
-    rows.length ? h('footer', {}, h('div', { class: 'sum' }, h('span', {}, 'Subtotal'), h('span', {}, brl(t))),
-      S.set.pix_discount > 0 && h('div', { class: 'hint' }, `Pagando no Pix: ${brl(t * (1 - S.set.pix_discount / 100))}`),
-      h('small', { style: 'color:var(--mut)' }, 'Frete calculado e pagamento fechados no chat, sem sair do site.'),
-      h('button', { class: 'btn sun', onclick: checkout }, icon('chat'), 'Finalizar pelo chat')) : null);
-}
-function checkout() {
-  $('#drawer').classList.remove('on'); const me = ls.get('fl_me', {}); const err = h('div', { class: 'err' });
-  const f = { name: h('input', { value: me.name || '', autocomplete: 'name' }), phone: h('input', { value: me.phone || '', placeholder: '(00) 00000-0000', autocomplete: 'tel' }),
-    email: h('input', { type: 'email', value: me.email || '' }), address: h('textarea', { rows: 2, placeholder: 'Rua, número, bairro, cidade, CEP' }, me.address || ''), notes: h('textarea', { rows: 2, placeholder: 'Cores, observações…' }) };
-  const btn = h('button', { class: 'btn sun', onclick: async () => {
-    btn.disabled = true; err.textContent = '';
-    const v = Object.fromEntries(Object.entries(f).map(([k, e]) => [k, e.value.trim()])); ls.set('fl_me', { name: v.name, phone: v.phone, email: v.email, address: v.address });
-    try { const r = await api('order_create', { body: { ...v, token: ls.get('fl_token', ''), items: S.cart } }); ls.set('fl_token', r.token); S.cart = []; saveCart(); closeOv(); ls.set('fl_seen', 0); openChat(null, true); toast(`Pedido ${r.code} criado!`); }
-    catch (e) { err.textContent = e.message; btn.disabled = false; }
-  } }, icon('chat'), 'Enviar pedido e abrir chat');
-  openOv(h('div', { class: 'modal', style: 'max-width:520px;padding:26px' }, h('button', { class: 'x', onclick: closeOv }, '✕'), h('h2', { style: 'margin-top:0' }, 'Finalizar pedido'),
-    h('p', { style: 'color:var(--mut)' }, `Total dos itens: ${brl(cartTotal())}. Depois do envio, o chat abre para combinar frete e pagar com Pix.`),
-    field('Nome *', f.name), field('WhatsApp *', f.phone), field('E-mail', f.email), field('Endereço de entrega', f.address), field('Observações', f.notes), err, btn));
-}
+// ---------- compra: um clique e o contato ja abre com a mensagem pronta ----------
+const prodMsg = p => `Olá! Quero comprar: ${p.name} — ${brl(p.price)}.\n${location.origin}${location.pathname}#p=${p.id}`;
+function waLink(p) { const n = (S.set.whatsapp || '').replace(/\D/g, ''); return n ? `https://wa.me/${n.length <= 11 ? '55' + n : n}?text=${encodeURIComponent(prodMsg(p))}` : ''; }
+function buy(p) { openChat(prodMsg(p)); }
 
 // ---------- orcamento ----------
 function calcQuote() {

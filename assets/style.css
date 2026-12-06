@@ -180,3 +180,11 @@ footer li{display:flex;align-items:center;gap:8px}footer li img{width:28px}
 .buybtn{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:14px;border:1px solid var(--c);background:var(--card2);text-decoration:none;font-weight:800;transition:.2s}
 .buybtn:hover{transform:translateY(-2px);box-shadow:0 8px 22px var(--c2)}.buybtn img{width:36px;height:36px;object-fit:contain}.buybtn span{flex:1}.buybtn em{font-style:normal;color:var(--mut)}
 .cardmk{display:flex;align-items:center;gap:6px}.cardmk small{color:var(--mut);font-size:.72rem;font-weight:700}.cardmk img{width:26px;height:26px;object-fit:contain}
+
+/* versao enxuta */
+.toolbar{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:20px}.toolbar .chips{margin:0}
+.sortsel{background:var(--card);border:1px solid var(--line);color:var(--tx);border-radius:99px;padding:9px 14px;font:inherit;font-weight:700;outline:none}
+.card .add{width:100%;justify-content:center;font-size:1.02rem;padding:12px}
+.card .cat{display:none}.card .bd{gap:8px}
+.cardmk{display:none}
+footer{padding-bottom:100px}
