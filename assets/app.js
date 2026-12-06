@@ -174,7 +174,9 @@ function chatShell() {
   e.start = h('div', { class: 'chatstart' });
   e.panel = h('div', { class: 'chat' }, h('div', { class: 'hd' }, icon('logo-mini'), h('div', {}, h('b', {}, S.set.store_name), h('small', {}, '● online agora')), h('button', { onclick: () => toggleChat(false) }, '✕')), e.msgs, e.start, e.comp);
   e.badge = h('span', { class: 'n', style: 'display:none' }, '0');
-  e.fab = h('button', { class: 'fab', title: 'Chat da loja', onclick: () => toggleChat() }, icon('chat'), e.badge);
+  let seen = false; try { seen = localStorage.getItem('fl_fab_seen') === '1'; } catch (x) {}
+  e.lbl = h('span', { class: 'fablbl' }, 'Fale com a gente');
+  e.fab = h('button', { class: 'fab' + (seen ? ' calm' : ''), title: 'Chat da loja', 'aria-label': 'Abrir o chat da loja', onclick: () => { try { localStorage.setItem('fl_fab_seen', '1'); } catch (x) {} e.fab.classList.add('calm'); toggleChat(); } }, e.lbl, icon('chat'), e.badge);
   return h('div', {}, e.panel, e.fab);
 }
 function initChat() { if (C.token) { C.timer = setInterval(poll, 8000); poll(); } showMode(); }

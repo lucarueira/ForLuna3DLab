@@ -9,7 +9,7 @@ button{font:inherit;cursor:pointer;color:inherit}
 .notice{background:linear-gradient(90deg,var(--sun),var(--moon));color:#07101f;text-align:center;font-weight:700;font-size:.85rem;padding:6px 12px}
 header.top{position:sticky;top:0;z-index:50;backdrop-filter:blur(14px);background:color-mix(in srgb,var(--bg) 80%,transparent);border-bottom:1px solid var(--line)}
 .top .wrap{display:flex;align-items:center;gap:14px;padding:8px 0}
-.brand img{height:54px;width:auto;mix-blend-mode:normal}
+.brand img{height:104px;width:auto;mix-blend-mode:normal;filter:drop-shadow(0 4px 14px rgba(255,157,28,.35))}
 .brand{display:flex;align-items:center;text-decoration:none}
 .search{flex:1;position:relative;max-width:460px;margin-left:auto}
 .search input{width:100%;padding:11px 16px 11px 44px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--tx);font:inherit;outline:none}
@@ -23,7 +23,7 @@ header.top{position:sticky;top:0;z-index:50;backdrop-filter:blur(14px);backgroun
 nav.links{display:flex;gap:4px}
 nav.links a{padding:8px 12px;border-radius:99px;text-decoration:none;color:var(--mut);font-weight:600;font-size:.92rem}
 nav.links a:hover{color:var(--tx);background:var(--card)}
-@media(max-width:860px){nav.links{display:none}.brand img{height:44px}}
+@media(max-width:860px){nav.links{display:none}.brand img{height:70px}}
 .hero{display:grid;grid-template-columns:.9fr 1.1fr;gap:30px;align-items:center;padding:30px 0 6px}
 @media(max-width:860px){.hero{grid-template-columns:1fr;padding-top:28px}}
 .hero h1{font-size:clamp(1.8rem,4vw,3rem);line-height:1.05;margin:0 0 14px;font-weight:900;letter-spacing:-.02em}
@@ -123,7 +123,7 @@ footer li{display:flex;align-items:center;gap:8px}footer li img{width:28px}
 .fab img{width:44px}
 .fab .n{position:absolute;top:-4px;right:-4px;background:var(--bad);color:#fff;border-radius:99px;min-width:22px;height:22px;font-size:.75rem;font-weight:800;display:grid;place-items:center;padding:0 5px}
 @keyframes float{50%{transform:translateY(-6px)}}
-.chat{position:fixed;right:18px;bottom:96px;width:min(390px,100% - 24px);height:min(600px,calc(100vh - 120px));background:var(--card);border:1px solid var(--line);border-radius:22px;z-index:85;display:none;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.5);overflow:hidden}
+.chat{position:fixed;right:18px;bottom:110px;width:min(390px,100% - 24px);height:min(600px,calc(100vh - 120px));background:var(--card);border:1px solid var(--line);border-radius:22px;z-index:85;display:none;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.5);overflow:hidden}
 .chat.on{display:flex;animation:pop .2s}
 .chat .hd{display:flex;align-items:center;gap:10px;padding:12px 14px;background:linear-gradient(90deg,rgba(255,157,28,.2),rgba(61,165,255,.2));border-bottom:1px solid var(--line)}
 .chat .hd img{width:42px;height:42px;object-fit:contain}.chat .hd b{display:block}.chat .hd small{color:var(--ok)}
@@ -206,3 +206,20 @@ section[id],footer[id]{scroll-margin-top:84px}
 .mk-card img{width:92px;height:92px}.mk-card{padding:22px 24px}
 div.mk-card{cursor:default}div.mk-card:hover{transform:none;box-shadow:none}
 .mkt-g{box-shadow:0 0 0 1px transparent}
+
+/* logo maior no topo */
+.top .wrap{padding:6px 0}
+.brand{margin-right:6px}
+/* botao de chat chamativo */
+.fab{width:78px;height:78px;border:0;background:linear-gradient(135deg,#ff9d1c,#ff5a1c 55%,#2b6bff);box-shadow:0 10px 34px rgba(255,120,28,.55),0 0 0 4px rgba(255,255,255,.12);animation:float 3s ease-in-out infinite,wiggle 6s ease-in-out 2s infinite}
+.fab img{width:52px;filter:drop-shadow(0 2px 6px rgba(0,0,0,.4))}
+.fab::before,.fab::after{content:"";position:absolute;inset:0;border-radius:50%;border:3px solid rgba(255,157,28,.7);animation:ring 2.4s ease-out infinite;pointer-events:none}
+.fab::after{animation-delay:1.2s}
+.fab.calm::before,.fab.calm::after{animation-duration:4s;opacity:.7}
+.fablbl{position:absolute;right:92px;top:50%;transform:translateY(-50%);white-space:nowrap;background:var(--card);color:var(--tx);border:2px solid var(--sun);padding:10px 16px;border-radius:99px;font-weight:800;font-size:.95rem;box-shadow:0 8px 24px rgba(0,0,0,.35);animation:lbl 4s ease-in-out infinite}
+.fablbl::after{content:"";position:absolute;right:-9px;top:50%;width:14px;height:14px;background:var(--card);border-top:2px solid var(--sun);border-right:2px solid var(--sun);transform:translateY(-50%) rotate(45deg)}
+.fab.calm .fablbl{display:none}
+@keyframes ring{0%{transform:scale(1);opacity:.9}100%{transform:scale(1.55);opacity:0}}
+@keyframes wiggle{0%,92%,100%{rotate:0deg}94%{rotate:-10deg}96%{rotate:10deg}98%{rotate:-6deg}}
+@keyframes lbl{0%,100%{transform:translateY(-50%)}50%{transform:translateY(-58%)}}
+@media(max-width:520px){.fablbl{font-size:.85rem;padding:8px 12px;right:88px}.fab{right:14px;bottom:14px}}
