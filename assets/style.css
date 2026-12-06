@@ -235,3 +235,12 @@ div.mk-card{cursor:default}div.mk-card:hover{transform:none;box-shadow:none}
 .chatstart .btn{width:100%;justify-content:center;padding:17px;font-size:1.1rem;border-radius:16px;margin-top:4px}
 .composer input[type=text]{font-size:1.05rem;padding:14px 18px}
 @media(max-width:520px){.chat{right:8px;left:8px;width:auto;bottom:100px}}
+
+/* secao Sobre */
+.about2{display:grid;grid-template-columns:300px 1fr;gap:34px;align-items:center;background:linear-gradient(135deg,rgba(255,157,28,.10),rgba(61,165,255,.10));border:1px solid var(--line);border-radius:26px;padding:30px}
+.ab-pic{display:grid;gap:14px;justify-items:center}.ab-pic img{width:100%;max-width:280px}
+.ab-badges{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.ab-badges span{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:7px 13px;font-weight:700;font-size:.85rem}
+.ab-txt h2{margin:0 0 12px;font-size:clamp(1.5rem,3vw,2.2rem);font-weight:900}
+.ab-txt p{color:var(--mut);font-size:1.02rem;line-height:1.7;margin:0 0 12px}
+@media(max-width:800px){.about2{grid-template-columns:1fr;padding:22px;text-align:left}.ab-pic img{max-width:200px}}

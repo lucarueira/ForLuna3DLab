@@ -74,7 +74,7 @@ function seed(PDO $pdo): void {
         'whatsapp' => '', 'instagram' => '', 'email' => '', 'notice' => 'Frete para todo o Brasil • Pagamento via Pix com 5% de desconto',
         'pix_key' => '', 'pix_name' => 'FOR LUNA 3D LAB', 'pix_city' => 'BRASIL', 'pix_discount' => '5', 'pay_link' => '',
         'price_gram' => '0.45', 'price_hour' => '3.5', 'min_quote' => '25', 'chat_greeting' => 'Olá! 🌙 Bem-vindo(a) à For Luna 3D Lab. Como podemos ajudar?',
-        'about' => 'A For Luna 3D Lab nasceu da paixão por transformar ideias em objetos reais. Trabalhamos com PLA e PETG, sempre com acabamento caprichado.',
+        'about' => 'Oi, eu sou o Lucas! Sou engenheiro da computação e trabalho com impressão 3D desde 2023.\n\nTudo começou como curiosidade: passava os dias programando e sentia falta de transformar o que eu criava em algo que desse para segurar na mão. Comprei minha primeira impressora, errei muito (camadas tortas, filamento embolado, madrugadas de calibragem) e cada peça que saía certa me deixava mais apaixonado pelo processo.\n\nAos poucos, amigos começaram a pedir chaveiros, vasos e suportes, e dali nasceu a For Luna 3D Lab. O nome vem da ideia do logo: o Sol é a energia de criar, a Lua é a calma de acertar cada detalhe.\n\nHoje trabalho com PLA e PETG e cuido de cada pedido pessoalmente, da modelagem ao acabamento e à embalagem. Tem uma ideia, uma peça quebrada ou um presente diferente em mente? Me chama no chat que a gente tira do papel!',
         'notify_email' => 'lucas.arueira@icloud.com', 'site_url' => 'https://forluna3dlab.com.br',
     ];
     $st = $pdo->prepare('INSERT OR IGNORE INTO settings(k,v) VALUES(?,?)');

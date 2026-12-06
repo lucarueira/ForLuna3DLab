@@ -90,8 +90,14 @@ function layout() {
   const posts = gal.length ? h('section', { class: 'sec wrap', id: 'galeria' }, h('h2', {}, 'Galeria de ', h('span', { class: 'grad' }, 'trabalhos')), h('p', { class: 'sub' }, 'Peças que já saíram da nossa impressora. Gostou de alguma? Peça uma igual ou personalizada.'),
     h('div', { class: 'posts' }, ...gal.map(g => h('article', { class: 'post', onclick: g.go }, g.img && h('img', { src: g.img, alt: g.title, loading: 'lazy' }),
       h('div', { class: 'bd' }, g.date && h('time', {}, new Date(g.date * 1000).toLocaleDateString('pt-BR')), h('h3', {}, g.title), h('p', {}, g.text.length > 140 ? g.text.slice(0, 140) + '…' : g.text)))))) : null;
-  const footer = h('footer', { id: 'sobre' }, h('div', { class: 'wrap' },
-    h('div', {}, h('img', { class: 'seal', src: 'assets/selo.png', alt: 'Site verificado e seguro' }), h('p', {}, s.about)),
+  const about = h('section', { class: 'sec wrap', id: 'sobre' }, h('div', { class: 'about2' },
+    h('div', { class: 'ab-pic' }, h('img', { src: 'assets/logo.png', alt: s.store_name }),
+      h('div', { class: 'ab-badges' }, h('span', {}, '💻 Engenheiro da Computação'), h('span', {}, '🖨️ Imprimindo desde 2023'), h('span', {}, '🎨 PLA e PETG'))),
+    h('div', { class: 'ab-txt' }, h('h2', {}, 'Prazer, eu sou o ', h('span', { class: 'grad' }, 'Lucas')),
+      ...String(s.about || '').split(/\n\s*\n/).filter(Boolean).map(t => h('p', {}, t)),
+      h('div', { class: 'cta' }, h('button', { class: 'btn sun', onclick: () => openChat() }, icon('chat'), 'Conversar com o Lucas')))));
+  const footer = h('footer', {}, h('div', { class: 'wrap' },
+    h('div', {}, h('img', { class: 'seal', src: 'assets/selo.png', alt: 'Site verificado e seguro' }), h('p', {}, s.tagline)),
     h('div', {}, h('h4', {}, 'Contato'), h('ul', {}, s.whatsapp && h('li', {}, icon('whatsapp'), h('a', { href: 'https://wa.me/' + s.whatsapp.replace(/\D/g, ''), target: '_blank', rel: 'noopener' }, 'WhatsApp')),
       s.instagram && h('li', {}, icon('instagram'), h('a', { href: s.instagram.startsWith('http') ? s.instagram : 'https://instagram.com/' + s.instagram.replace('@', ''), target: '_blank', rel: 'noopener' }, 'Instagram')),
       s.quote_email && h('li', {}, icon('email'), h('a', { href: 'mailto:' + s.quote_email + '?subject=' + encodeURIComponent('Orçamento') }, s.quote_email + ' (orçamentos)')),
@@ -99,7 +105,7 @@ function layout() {
     h('div', {}, h('h4', {}, 'Compra segura'), h('ul', {}, h('li', {}, icon('escudo'), 'Pix pelo chat, sem cadastro'), h('li', {}, icon('caixa'), 'Embalagem reforçada'), h('li', {}, icon('entrega'), 'Envio para todo o Brasil'))),
     h('div', { class: 'copy' }, `© ${new Date().getFullYear()} ${s.store_name}. Todos os direitos reservados.`)));
   const notice = s.notice ? h('div', { class: 'notice' }, s.notice) : null;
-  return [notice, header, hero, mkt, shop, posts, quote, footer, h('div', { class: 'ov', id: 'ov', onclick: e => { if (e.target.id === 'ov') closeOv(); } }),
+  return [notice, header, hero, mkt, shop, posts, quote, about, footer, h('div', { class: 'ov', id: 'ov', onclick: e => { if (e.target.id === 'ov') closeOv(); } }),
     chatShell()].filter(Boolean);
 }
 const splitGrad = t => { const w = t.split(' '); const n = Math.max(1, Math.ceil(w.length / 3)); return [w.slice(0, -n).join(' ') + ' ', h('span', { class: 'grad' }, w.slice(-n).join(' '))]; };
