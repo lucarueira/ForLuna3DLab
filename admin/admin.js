@@ -77,13 +77,34 @@
   function showLogin(msg) {
     clearInterval(S.timer); S.cleanup && S.cleanup(); S.cleanup = null; S.cur = null; S.started = false; Admin.csrf = '';
     const err = h('div', { class: 'err' }, msg || '');
-    const u = h('input', { placeholder: 'Usuário', autocomplete: 'username', autofocus: true }), p = h('input', { type: 'password', placeholder: 'Senha', autocomplete: 'current-password' });
+    const u = h('input', { type: 'email', placeholder: 'E-mail', autocomplete: 'username', autofocus: true }), p = h('input', { type: 'password', placeholder: 'Senha', autocomplete: 'current-password' });
     const btn = h('button', { class: 'btn sun', style: { justifyContent: 'center' } }, 'Entrar');
     const form = h('form', { onsubmit: async e => {
       e.preventDefault(); err.textContent = ''; btn.disabled = true;
-      try { const r = await api('login', { user: u.value.trim(), pass: p.value }); Admin.csrf = r.csrf; Admin.user = r.user; buildShell(); }
+      try {
+        const r = await api('login', { user: u.value.trim(), pass: p.value });
+        if (r.need_code) return askCode(r.email);
+        Admin.csrf = r.csrf; Admin.user = r.user; buildShell();
+      }
       catch (x) { err.textContent = x.message; btn.disabled = false; p.value = ''; p.focus(); }
     } }, h('img', { class: 'logo', src: '../assets/logo.png', alt: 'For Luna 3D Lab' }), h('h1', {}, 'Painel ', h('span', { class: 'grad' }, 'Administrativo')), h('p', {}, 'Acesso restrito à equipe.'), u, p, err, btn);
+    root().replaceChildren(h('div', { class: 'login' }, form));
+  }
+  // segunda etapa: codigo de 6 digitos enviado por e-mail
+  function askCode(email) {
+    const err = h('div', { class: 'err' }), info = h('div', { class: 'hint' });
+    const c = h('input', { placeholder: '000000', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, autofocus: true, style: { textAlign: 'center', letterSpacing: '.5em', fontSize: '1.4rem' } });
+    const btn = h('button', { class: 'btn sun', style: { justifyContent: 'center' } }, 'Verificar');
+    const resend = h('button', { type: 'button', class: 'btn ghost', style: { justifyContent: 'center' }, onclick: async () => {
+      err.textContent = ''; info.textContent = '';
+      try { await api('login_resend', {}); info.textContent = 'Novo código enviado.'; } catch (x) { err.textContent = x.message; }
+    } }, 'Reenviar código');
+    const form = h('form', { onsubmit: async e => {
+      e.preventDefault(); err.textContent = ''; btn.disabled = true;
+      try { const r = await api('login_verify', { code: c.value }); Admin.csrf = r.csrf; Admin.user = r.user; buildShell(); }
+      catch (x) { err.textContent = x.message; btn.disabled = false; c.value = ''; c.focus(); if (/Faca login|expirado/i.test(x.message)) setTimeout(() => showLogin(x.message), 1200); }
+    } }, h('img', { class: 'logo', src: '../assets/logo.png', alt: 'For Luna 3D Lab' }), h('h1', {}, 'Verificação ', h('span', { class: 'grad' }, 'em duas etapas')),
+      h('p', {}, `Enviamos um código de 6 dígitos para ${email}. Ele vale por 10 minutos.`), c, err, info, btn, resend);
     root().replaceChildren(h('div', { class: 'login' }, form));
   }
 
@@ -258,15 +279,18 @@
 
   // ---------- Produtos ----------
   registerPage({ id: 'produtos', label: 'Produtos', icon: '📦', order: 40, async render(c) {
-    const wrap = h('div', {}, loading()); c.append(wrap); let prods = [], cats = [], q = '';
+    const wrap = h('div', {}, loading()); c.append(wrap); let prods = [], cats = [], q = '', prof = {};
+    // margem de lucro (modulo Lucro & Precificacao); se o modulo nao estiver disponivel, a coluna fica vazia
+    const mbadge = p => { const x = prof[p.id]; if (!x) return h('span', { class: 'mut small' }, '—'); if (x.status === 'none') return h('span', { class: 'mut small' }, 'sem ficha');
+      return h('span', { class: 'tag ' + (x.status === 'loss' ? 'off' : x.status === 'ok' ? 'ok' : ''), style: x.status === 'low' ? { color: 'var(--warn)', borderColor: 'var(--warn)' } : null, title: 'Custo ' + money(x.cost) + ' · preço mínimo ' + money(x.min_price) }, x.status === 'loss' ? 'PREJUÍZO ' + x.margin + '%' : x.margin + '%'); };
     const tbl = h('div');
     function draw() {
       const rows = prods.filter(p => !q || (p.name + (p.category || '')).toLowerCase().includes(q));
-      tbl.replaceChildren(rows.length ? h('div', { class: 'tw' }, h('table', {}, h('thead', {}, h('tr', {}, ...['', 'Produto', 'Categoria', 'Preço', 'Estoque', 'Status', ''].map(x => h('th', {}, x)))),
+      tbl.replaceChildren(rows.length ? h('div', { class: 'tw' }, h('table', {}, h('thead', {}, h('tr', {}, ...['', 'Produto', 'Categoria', 'Preço', 'Margem', 'Estoque', 'Status', ''].map(x => h('th', {}, x)))),
         h('tbody', {}, ...rows.map(p => { const im = JSON.parse(p.images || '[]')[0]; return h('tr', { class: 'click', onclick: () => edit(p) }, h('td', {}, im ? h('img', { class: 'th', src: imgSrc(im), alt: '' }) : h('div', { class: 'th' })), h('td', {}, h('b', {}, p.name), p.featured ? h('span', { class: 'tag', style: { marginLeft: '6px' } }, '★') : null),
-          h('td', {}, p.category || '—'), h('td', {}, money(p.price), p.old_price ? h('div', { class: 'mut small' }, 'de ' + money(p.old_price)) : null), h('td', {}, p.made_to_order ? 'Sob encomenda' : (p.stock === null ? '∞' : p.stock)), h('td', {}, h('span', { class: 'tag ' + (+p.active ? 'ok' : 'off') }, +p.active ? 'Ativo' : 'Oculto')), h('td', {}, '✎')); })))) : h('div', { class: 'empty' }, 'Nenhum produto. Clique em “Novo produto”.'));
+          h('td', {}, p.category || '—'), h('td', {}, money(p.price), p.old_price ? h('div', { class: 'mut small' }, 'de ' + money(p.old_price)) : null), h('td', {}, mbadge(p)), h('td', {}, p.made_to_order ? 'Sob encomenda' : (p.stock === null ? '∞' : p.stock)), h('td', {}, h('span', { class: 'tag ' + (+p.active ? 'ok' : 'off') }, +p.active ? 'Ativo' : 'Oculto')), h('td', {}, '✎')); })))) : h('div', { class: 'empty' }, 'Nenhum produto. Clique em “Novo produto”.'));
     }
-    async function reload() { try { [prods, cats] = await Promise.all([api('products'), api('categories')]); wrap.replaceChildren(pageHead('Produtos', h('input', { class: 'search', type: 'search', placeholder: 'Buscar…', value: q, oninput: e => { q = e.target.value.toLowerCase(); draw(); } }), h('button', { class: 'btn sun', onclick: () => edit(null) }, '＋ Novo produto')), tbl); draw(); } catch (e) { wrap.replaceChildren(h('div', { class: 'empty' }, e.message)); } }
+    async function reload() { try { [prods, cats] = await Promise.all([api('products'), api('categories')]); try { prof = Object.fromEntries((await api('prof_products')).map(x => [x.id, x])); } catch (e) { prof = {}; } wrap.replaceChildren(pageHead('Produtos', h('input', { class: 'search', type: 'search', placeholder: 'Buscar…', value: q, oninput: e => { q = e.target.value.toLowerCase(); draw(); } }), h('button', { class: 'btn sun', onclick: () => edit(null) }, '＋ Novo produto')), tbl); draw(); } catch (e) { wrap.replaceChildren(h('div', { class: 'empty' }, e.message)); } }
     function edit(p) {
       const d = p || { name: '', description: '', price: '', old_price: '', category_id: '', stock: '', active: 1, featured: 0, made_to_order: 0, material: '', ml_url: '', amazon_url: '', shopee_url: '' };
       let imgs = p ? JSON.parse(p.images || '[]') : []; const err = h('div', { class: 'err' });
@@ -281,7 +305,8 @@
         h('button', { title: 'Mover', disabled: i === imgs.length - 1, onclick: () => { [imgs[i + 1], imgs[i]] = [imgs[i], imgs[i + 1]]; drawImgs(); } }, '▶')))));
       drawImgs();
       const up = h('input', { type: 'file', accept: 'image/*', multiple: true, onchange: async () => { err.textContent = ''; for (const fl of up.files) { const fd = new FormData(); fd.append('file', fl); try { err.textContent = 'Enviando ' + fl.name + '…'; imgs.push((await api('upload', fd)).url); drawImgs(); err.textContent = ''; } catch (e) { err.textContent = e.message; break; } } up.value = ''; } });
-      const body = h('div', {}, h('div', { class: 'row2' }, field('Nome *', f.name), field('Categoria', f.category_id)), h('div', { class: 'row3' }, field('Preço (R$) *', f.price), field('Preço antigo', f.old_price), field('Estoque', f.stock)),
+      const pw = h('div', { class: 'err' }); const chkMin = () => { const x = p && prof[p.id], v = +f.price.value; pw.textContent = x && x.min_price != null && v > 0 && v < x.min_price ? '⚠️ Abaixo do preço mínimo (' + money(x.min_price) + '): cada venda no site dá prejuízo. Veja “Lucro & Precificação”.' : ''; }; f.price.addEventListener('input', chkMin); chkMin();
+      const body = h('div', {}, h('div', { class: 'row2' }, field('Nome *', f.name), field('Categoria', f.category_id)), h('div', { class: 'row3' }, field('Preço (R$) *', f.price), field('Preço antigo', f.old_price), field('Estoque', f.stock)), pw,
         h('div', { class: 'row2' }, field('Material', f.material), h('div')), field('Descrição', f.description), h('div', { class: 'field' }, h('label', {}, 'Imagens (a primeira é a capa)'), grid, up),
         h('div', { class: 'checks' }, ...[['active', 'Ativo na loja'], ['featured', 'Destaque'], ['made_to_order', 'Sob encomenda']].map(([k, l]) => h('label', { class: 'chk' }, ck[k], l))),
         h('div', { class: 'row3' }, field('Mercado Livre', f.ml_url), field('Amazon', f.amazon_url), field('Shopee', f.shopee_url)), err);

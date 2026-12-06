@@ -48,6 +48,7 @@ function db(): PDO {
       unread_admin INTEGER DEFAULT 0, closed INTEGER DEFAULT 0);
     CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY, chat_id INTEGER, sender TEXT, type TEXT DEFAULT 'text', body TEXT, meta TEXT DEFAULT '{}', created_at INTEGER);
     CREATE INDEX IF NOT EXISTS idx_msg_chat ON messages(chat_id, id);
+    CREATE TABLE IF NOT EXISTS login_codes(id INTEGER PRIMARY KEY, admin_id INTEGER, hash TEXT, exp INTEGER, tries INTEGER DEFAULT 0, sent INTEGER DEFAULT 0, last_sent INTEGER DEFAULT 0);
     CREATE TABLE IF NOT EXISTS rate(k TEXT, ts INTEGER);
     CREATE INDEX IF NOT EXISTS idx_rate ON rate(k, ts);
     CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY, code TEXT UNIQUE, chat_id INTEGER, name TEXT, phone TEXT, email TEXT, address TEXT,
@@ -186,3 +187,30 @@ function rate_or_fail(string $bucket, int $limit, int $window): void {
     if (!rate_ok($bucket, $limit, $window)) fail('Muitas tentativas. Aguarde um pouco e tente de novo.', 429);
 }
 function https_url(string $u): string { $u = trim($u); return preg_match('#^https://[^\s<>"\']+$#i', $u) ? $u : ''; }
+
+// ---------- E-mail (SMTP se existir DATA/mail.json, senao mail() do servidor) ----------
+function send_mail(string $to, string $subject, string $text): bool {
+    if ($log = getenv('FORLUNA_MAILLOG')) { file_put_contents($log, $subject . "
+" . $text, FILE_APPEND); return true; } // teste local
+    $cfgFile = DATA . '/mail.json';
+    $cfg = is_file($cfgFile) ? (json_decode((string)file_get_contents($cfgFile), true) ?: []) : [];
+    $from = $cfg['from'] ?? 'lucas.arueira@slomdev.com';
+    $name = 'For Luna 3D Lab';
+    $head = "From: =?UTF-8?B?" . base64_encode($name) . "?= <$from>\r\nReply-To: $from\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\nX-Mailer: ForLuna";
+    $subj = '=?UTF-8?B?' . base64_encode($subject) . '?=';
+    $body = chunk_split(base64_encode($text));
+    if (empty($cfg['host']) || empty($cfg['pass'])) return @mail($to, $subj, $body, $head, '-f' . $from);
+    $port = (int)($cfg['port'] ?? 465);
+    $s = @stream_socket_client(($port === 465 ? 'ssl://' : 'tcp://') . $cfg['host'] . ':' . $port, $en, $es, 15);
+    if (!$s) { error_log("smtp connect: $es"); return false; }
+    stream_set_timeout($s, 15);
+    $rd = function () use ($s) { $o = ''; while (($l = fgets($s, 515)) !== false) { $o .= $l; if (strlen($l) < 4 || $l[3] === ' ') break; } return $o; };
+    $cmd = function (string $c, string $ok) use ($s, $rd) { fwrite($s, $c . "\r\n"); return str_starts_with($rd(), $ok); };
+    $rd();
+    $good = $cmd('EHLO forluna', '250') && $cmd('AUTH LOGIN', '334') && $cmd(base64_encode($cfg['user'] ?? $from), '334') && $cmd(base64_encode($cfg['pass']), '235')
+        && $cmd("MAIL FROM:<$from>", '250') && $cmd("RCPT TO:<$to>", '250') && $cmd('DATA', '354');
+    if ($good) { fwrite($s, "To: <$to>\r\nSubject: $subj\r\nDate: " . date('r') . "\r\n$head\r\n\r\n" . $body . "\r\n.\r\n"); $good = str_starts_with($rd(), '250'); }
+    @fwrite($s, "QUIT\r\n"); fclose($s);
+    if (!$good) error_log('smtp: falha no envio');
+    return $good;
+}

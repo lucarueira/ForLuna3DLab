@@ -15,16 +15,57 @@ if (!empty($_SESSION['admin'])) {
 $a = $_GET['a'] ?? '';
 $db = db();
 
-if ($a === 'login') {
-    $in = input();
-    if (!rate_ok('login', 8, 900, false)) { sleep(2); fail('Muitas tentativas. Aguarde 15 minutos e tente de novo.', 429); }
-    $st = $db->prepare('SELECT * FROM admins WHERE user=?'); $st->execute([trim((string)($in['user'] ?? ''))]);
-    $u = $st->fetch();
-    if (!$u || !password_verify((string)($in['pass'] ?? ''), $u['hash'])) { rate_ok('login', 8, 900); usleep(600000); fail('Usuario ou senha invalidos', 401); }
+function login_ok(array $u): never {
     session_regenerate_id(true);
     $_SESSION = ['admin' => (int)$u['id'], 'user' => $u['user'], 'csrf' => bin2hex(random_bytes(16)), 'born' => now(), 'seen' => now(), 'ua' => hash('sha256', $_SERVER['HTTP_USER_AGENT'] ?? '')];
     db()->prepare('DELETE FROM rate WHERE k=?')->execute(['login|' . client_ip()]);
     out(['ok' => 1, 'csrf' => $_SESSION['csrf'], 'user' => $u['user']]);
+}
+// envia (ou reenvia) o codigo de 6 digitos por e-mail para o administrador pendente
+function send_login_code(array $u): void {
+    $code = (string)random_int(100000, 999999);
+    $db = db(); $cid = (int)($_SESSION['code_id'] ?? 0);
+    $salt = $_SESSION['salt'] = $_SESSION['salt'] ?? bin2hex(random_bytes(8));
+    $h = hash('sha256', $code . $salt);
+    if ($cid) $db->prepare('UPDATE login_codes SET hash=?, exp=?, tries=0, sent=sent+1, last_sent=? WHERE id=?')->execute([$h, now() + 600, now(), $cid]);
+    else { $db->prepare('INSERT INTO login_codes(admin_id,hash,exp,sent,last_sent) VALUES(?,?,?,1,?)')->execute([$u['id'], $h, now() + 600, now()]); $_SESSION['code_id'] = (int)$db->lastInsertId(); }
+    $ok = send_mail($u['user'], "Seu código de acesso: $code", "Olá!\n\nSeu código de verificação do painel For Luna 3D Lab é:\n\n    $code\n\nEle vale por 10 minutos. Se não foi você, ignore este e-mail e troque sua senha.\n\nIP da tentativa: " . client_ip() . "\n");
+    if (!$ok) fail('Nao foi possivel enviar o e-mail com o codigo. Tente novamente.', 503);
+}
+function mask_email(string $e): string { [$a, $d] = explode('@', $e) + ['', '']; return substr($a, 0, 2) . '***@' . $d; }
+
+if ($a === 'login') {
+    $in = input();
+    if (!rate_ok('login', 8, 900, false)) { sleep(2); fail('Muitas tentativas. Aguarde 15 minutos e tente de novo.', 429); }
+    $st = $db->prepare('SELECT * FROM admins WHERE lower(user)=lower(?)'); $st->execute([trim((string)($in['user'] ?? ''))]);
+    $u = $st->fetch();
+    if (!$u || !password_verify((string)($in['pass'] ?? ''), $u['hash'])) { rate_ok('login', 8, 900); usleep(600000); fail('E-mail ou senha invalidos', 401); }
+    // 2FA por e-mail (desliga so via SSH: criar o arquivo forluna-data/disable_2fa)
+    if (is_file(DATA . '/disable_2fa') || !str_contains($u['user'], '@')) login_ok($u);
+    session_regenerate_id(true);
+    $_SESSION = ['pending' => (int)$u['id']];
+    send_login_code($u);
+    out(['need_code' => 1, 'email' => mask_email($u['user'])]);
+}
+if ($a === 'login_verify' || $a === 'login_resend') {
+    $uid = (int)($_SESSION['pending'] ?? 0); if (!$uid) fail('Faca login novamente', 401);
+    $st = $db->prepare('SELECT * FROM admins WHERE id=?'); $st->execute([$uid]); $u = $st->fetch() ?: fail('Faca login novamente', 401);
+    $row = $db->prepare('SELECT * FROM login_codes WHERE id=?'); $row->execute([(int)($_SESSION['code_id'] ?? 0)]); $row = $row->fetch();
+    if (!$row) fail('Faca login novamente', 401);
+    if ($a === 'login_resend') {
+        if (now() - $row['last_sent'] < 45) fail('Aguarde alguns segundos para reenviar.', 429);
+        if ($row['sent'] >= 4) fail('Limite de reenvios atingido. Faca login novamente mais tarde.', 429);
+        send_login_code($u); out(['ok' => 1, 'email' => mask_email($u['user'])]);
+    }
+    if (!rate_ok('login', 8, 900, false)) fail('Muitas tentativas. Aguarde 15 minutos.', 429);
+    if ($row['exp'] < now() || $row['tries'] >= 5) { $_SESSION = []; fail('Codigo expirado. Faca login novamente.', 401); }
+    $code = preg_replace('/\D/', '', (string)(input()['code'] ?? ''));
+    if (!hash_equals($row['hash'], hash('sha256', $code . ($_SESSION['salt'] ?? '')))) {
+        $db->prepare('UPDATE login_codes SET tries=tries+1 WHERE id=?')->execute([$row['id']]); rate_ok('login', 8, 900); usleep(500000);
+        fail('Codigo incorreto', 422);
+    }
+    $db->prepare('DELETE FROM login_codes WHERE id=?')->execute([$row['id']]);
+    login_ok($u);
 }
 if (empty($_SESSION['admin'])) fail('Nao autenticado', 401);
 if ($a === 'me') out(['user' => $_SESSION['user'], 'csrf' => $_SESSION['csrf']]);
