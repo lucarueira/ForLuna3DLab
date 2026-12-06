@@ -65,7 +65,7 @@ function seed(PDO $pdo): void {
         'whatsapp' => '', 'instagram' => '', 'email' => '', 'notice' => 'Frete para todo o Brasil • Pagamento via Pix com 5% de desconto',
         'pix_key' => '', 'pix_name' => 'FOR LUNA 3D LAB', 'pix_city' => 'BRASIL', 'pix_discount' => '5', 'pay_link' => '',
         'price_gram' => '0.45', 'price_hour' => '3.5', 'min_quote' => '25', 'chat_greeting' => 'Olá! 🌙 Bem-vindo(a) à For Luna 3D Lab. Como podemos ajudar?',
-        'about' => 'A For Luna 3D Lab nasceu da paixão por transformar ideias em objetos reais. Trabalhamos com PLA, PETG, TPU e resina, sempre com acabamento caprichado.',
+        'about' => 'A For Luna 3D Lab nasceu da paixão por transformar ideias em objetos reais. Trabalhamos com PLA e PETG, sempre com acabamento caprichado.',
     ];
     $st = $pdo->prepare('INSERT OR IGNORE INTO settings(k,v) VALUES(?,?)');
     foreach ($defaults as $k => $v) $st->execute([$k, $v]);

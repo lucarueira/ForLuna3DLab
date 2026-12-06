@@ -51,7 +51,7 @@ function layout() {
   const search = h('input', { type: 'search', placeholder: 'Buscar peças, chaveiros, decoração...', oninput: e => { S.q = e.target.value.toLowerCase(); renderProducts(); } });
   const header = h('header', { class: 'top' }, h('div', { class: 'wrap' },
     h('a', { class: 'brand', href: '#' }, h('img', { src: 'assets/logo.png', alt: s.store_name })),
-    h('nav', { class: 'links' }, h('a', { href: '#loja' }, 'Loja'), h('a', { href: '#orcamento' }, 'Orçamento'), h('a', { href: '#novidades' }, 'Novidades'), h('a', { href: '#sobre' }, 'Sobre')),
+    h('nav', { class: 'links' }, h('a', { href: '#loja' }, 'Loja'), h('a', { href: '#orcamento' }, 'Orçamento'), h('a', { href: '#galeria' }, 'Galeria'), h('a', { href: '#sobre' }, 'Sobre')),
     h('div', { class: 'search' }, icon('busca'), search),
     themeBtn,
     h('button', { class: 'iconbtn', title: 'Carrinho', onclick: openCart }, icon('carrinho'), h('span', { class: 'n', id: 'cartn' }, '0'))));
@@ -70,16 +70,16 @@ function layout() {
   const quote = h('section', { class: 'sec wrap', id: 'orcamento' }, h('div', { class: 'quote' },
     h('div', {}, h('h2', {}, 'Orçamento ', h('span', { class: 'grad' }, 'instantâneo')), h('p', { class: 'sub' }, 'Tem um modelo 3D? Estime o valor agora e envie o arquivo no chat para confirmarmos.'),
       h('div', { class: 'row2' },
-        field('Material', h('select', { id: 'qmat', onchange: calcQuote }, ...[['PLA', 1], ['PETG', 1.15], ['TPU (flexível)', 1.4], ['ABS/ASA', 1.3], ['Resina', 2.2]].map(([n, m]) => h('option', { value: m }, n)))),
+        field('Material', h('select', { id: 'qmat', onchange: calcQuote }, ...[['PLA', 1], ['PETG', 1.15]].map(([n, m]) => h('option', { value: m }, n)))),
         field('Quantidade', h('input', { id: 'qqty', type: 'number', min: 1, value: 1, oninput: calcQuote }))),
       h('div', { class: 'row2' },
         field('Peso estimado (g)', h('input', { id: 'qg', type: 'number', min: 1, value: 50, oninput: calcQuote })),
         field('Tempo de impressão (h)', h('input', { id: 'qh', type: 'number', min: 0.5, step: 0.5, value: 3, oninput: calcQuote })))),
     h('div', { class: 'qresult' }, icon('impressora', ''), h('small', {}, 'Estimativa a partir de'), h('div', { class: 'big grad', id: 'qout' }, 'R$ 0'), h('small', {}, 'Valor final confirmado após análise do arquivo.'),
       h('button', { class: 'btn sun', onclick: sendQuote }, icon('chat'), 'Pedir esse orçamento no chat'))));
-  const posts = S.posts.length ? h('section', { class: 'sec wrap', id: 'novidades' }, h('h2', {}, 'Novidades do ', h('span', { class: 'grad' }, 'laboratório')), h('p', { class: 'sub' }, 'Lançamentos, projetos e bastidores.'),
-    h('div', { class: 'posts' }, ...S.posts.map(p => h('article', { class: 'post' }, p.image && h('img', { src: p.image, alt: p.title, loading: 'lazy' }),
-      h('div', { class: 'bd' }, h('time', {}, new Date(p.created_at * 1000).toLocaleDateString('pt-BR')), h('h3', {}, p.title), h('p', {}, p.body)))))) : null;
+  const posts = S.posts.length ? h('section', { class: 'sec wrap', id: 'galeria' }, h('h2', {}, 'Galeria de ', h('span', { class: 'grad' }, 'trabalhos')), h('p', { class: 'sub' }, 'Peças que já saíram da nossa impressora. Gostou de alguma? Peça uma igual ou personalizada.'),
+    h('div', { class: 'posts' }, ...S.posts.map(p => h('article', { class: 'post', onclick: () => openPost(p) }, p.image && h('img', { src: p.image, alt: p.title, loading: 'lazy' }),
+      h('div', { class: 'bd' }, h('time', {}, new Date(p.created_at * 1000).toLocaleDateString('pt-BR')), h('h3', {}, p.title), h('p', {}, p.body.length > 140 ? p.body.slice(0, 140) + '…' : p.body)))))) : null;
   const about = h('section', { class: 'sec wrap', id: 'sobre' }, h('div', { class: 'about' }, h('img', { src: 'assets/logo.png', alt: '' }),
     h('div', {}, h('h2', {}, 'Sobre a ', h('span', { class: 'grad' }, 'For Luna 3D Lab')), h('p', { class: 'sub' }, s.about),
       h('div', { class: 'market' }, h('b', {}, 'Também estamos em:'), ...[['mercadolivre', 'Mercado Livre'], ['amazon', 'Amazon'], ['shopee', 'Shopee']].map(([i, n]) => h('span', { class: 'mk' }, icon(i)))))));
@@ -165,6 +165,12 @@ function openProduct(id) {
       h('div', { class: 'cta', style: 'margin:0' }, h('button', { class: 'btn sun', disabled: out, onclick: () => { addCart(p.id, qty); closeOv(); openCart(); } }, icon('carrinho'), out ? 'Esgotado' : 'Comprar'),
         h('button', { class: 'btn moon', onclick: () => { closeOv(); openChat(`Olá! Tenho interesse em: ${p.name} (${brl(p.price)}).`); } }, icon('chat'), 'Perguntar no chat')),
       mk.length ? h('div', { class: 'market' }, h('small', {}, 'Ou compre em:'), ...mk.map(([k, i]) => h('a', { href: p[k], target: '_blank', rel: 'noopener nofollow' }, icon(i)))) : null))));
+}
+
+function openPost(p) {
+  openOv(h('div', { class: 'modal', style: 'max-width:720px' }, h('button', { class: 'x', onclick: closeOv }, '✕'), p.image && h('img', { src: p.image, alt: p.title, style: 'width:100%;max-height:60vh;object-fit:contain;background:var(--bg2)' }),
+    h('div', { style: 'padding:22px;display:grid;gap:10px' }, h('h2', { style: 'margin:0' }, p.title), h('p', { class: 'desc', style: 'color:var(--mut);white-space:pre-line;margin:0' }, p.body),
+      h('button', { class: 'btn sun', onclick: () => { closeOv(); openChat(`Olá! Vi o trabalho "${p.title}" na galeria e quero uma peça igual ou parecida.`); } }, icon('chat'), 'Quero um igual'))));
 }
 
 // ---------- carrinho ----------
