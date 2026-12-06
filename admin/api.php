@@ -274,6 +274,8 @@ case 'password':
     out(['ok' => 1]);
 
 default:
+    // planner (afazeres, fila de impressoes e metas)
+    if (is_file(__DIR__ . '/planner.php')) require __DIR__ . '/planner.php';
     // biblioteca de modelos 3D (models.php) e modulos ERP
     if (is_file(__DIR__ . '/models.php')) require __DIR__ . '/models.php';
     // modulos ERP (clientes, financeiro, estoque, etiquetas, marketplaces) vivem em erp.php e respondem com out()

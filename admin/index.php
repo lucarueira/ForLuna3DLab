@@ -4,6 +4,7 @@ header('X-Robots-Tag: noindex, nofollow');
 $v = max(@filemtime(__DIR__ . '/admin.js'), @filemtime(__DIR__ . '/admin.css')) ?: 1;
 $ev = @filemtime(__DIR__ . '/erp.js') ?: 1;
 $mv = @filemtime(__DIR__ . '/models.js') ?: 1;
+$pv = @filemtime(__DIR__ . '/planner.js') ?: 1;
 ?><!doctype html>
 <html lang="pt-BR">
 <head>
@@ -21,5 +22,6 @@ $mv = @filemtime(__DIR__ . '/models.js') ?: 1;
 <script src="admin.js?v=<?= $v ?>"></script>
 <script src="erp.js?v=<?= $ev ?>"></script>
 <script src="models.js?v=<?= $mv ?>"></script>
+<script src="planner.js?v=<?= $pv ?>"></script>
 </body>
 </html>
