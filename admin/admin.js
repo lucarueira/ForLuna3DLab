@@ -452,7 +452,7 @@
   // ---------- Configuracoes ----------
   const SETTINGS = [
     ['Loja', [['store_name', 'Nome da loja'], ['tagline', 'Slogan'], ['hero_title', 'Título da home'], ['hero_sub', 'Subtítulo da home', 'area'], ['notice', 'Faixa de aviso (topo)'], ['about', 'Sobre a loja', 'area'], ['chat_greeting', 'Mensagem de boas-vindas do chat', 'area']]],
-    ['Contato', [['whatsapp', 'WhatsApp (com DDD)'], ['instagram', 'Instagram (@usuario ou URL)'], ['email', 'E-mail']]],
+    ['Contato', [['whatsapp', 'WhatsApp (com DDD)'], ['instagram', 'Instagram (@usuario ou URL)'], ['email', 'E-mail'], ['quote_email', 'E-mail para orçamentos']]],
     ['Marketplaces — link da sua loja (https)', [['ml_store', 'Mercado Livre: link da sua loja/perfil'], ['amazon_store', 'Amazon: link da sua loja'], ['shopee_store', 'Shopee: link da sua loja']]],
     ['Pagamento', [['pix_key', 'Chave Pix'], ['pix_name', 'Nome do recebedor (Pix)'], ['pix_city', 'Cidade (Pix)'], ['pix_discount', 'Desconto no Pix (%)'], ['pay_link', 'Link de pagamento padrão (https)']]],
     ['Orçamento instantâneo', [['price_gram', 'Preço por grama (R$)'], ['price_hour', 'Preço por hora de impressão (R$)'], ['min_quote', 'Valor mínimo (R$)']]],

@@ -333,18 +333,27 @@
   }
 
   // ---------- controle ----------
+  // aba "Feed" (fotos dos projetos, estilo Instagram): codigo em feed.js, carregado so quando a aba e aberta
+  let feedLoad = null;
+  const ensureFeed = () => feedLoad || (feedLoad = new Promise((ok, no) => {
+    if (window.PlannerFeed) return ok();
+    const s = document.createElement('script'); s.src = 'feed.js?v=20261206b'; s.onload = ok; s.onerror = () => { feedLoad = null; no(new Error('Não foi possível carregar o feed')); }; document.head.append(s);
+  }));
+
   let seq = 0;
   async function load() {
     const my = ++seq; if (!body) return;
+    if (S.tab !== 'feed' && window.PlannerFeed) window.PlannerFeed.unmount();
     try {
       let nodes;
+      if (S.tab === 'feed') { await ensureFeed(); if (my === seq && body) window.PlannerFeed.mount(body); return; }
       if (S.tab === 'hoje') { const d = await api('plan_day', null, '&date=' + S.date); S.today = d.today; nodes = viewDay(d); titleEl.textContent = longDate(d.date) + (d.date === d.today ? ' (hoje)' : ''); }
       else if (S.tab === 'semana') { const w = await api('plan_week', null, '&start=' + mondayOf(S.date)); S.today = w.today; nodes = viewWeek(w); titleEl.textContent = `Semana de ${dmy(w.start)} a ${dmy(addDays(w.start, 6))}`; }
       else { const P = await api('plan_progress'); S.today = P.today; nodes = viewProgress(P); titleEl.textContent = 'Metas & progresso'; }
       if (my === seq) body.replaceChildren(...nodes);
     } catch (e) { if (my === seq) body.replaceChildren(h('div', { class: 'empty' }, 'Erro ao carregar o planner: ' + e.message)); }
   }
-  function draw() { tabs.forEach(([id, b]) => b.classList.toggle('on', S.tab === id)); nav.style.display = S.tab === 'metas' ? 'none' : ''; load(); }
+  function draw() { tabs.forEach(([id, b]) => b.classList.toggle('on', S.tab === id)); nav.style.display = (S.tab === 'metas' || S.tab === 'feed') ? 'none' : ''; load(); }
   const step = n => { S.date = addDays(S.date, S.tab === 'semana' ? n * 7 : n); load(); };
   let nav, tabs = [];
 
@@ -353,12 +362,12 @@
     titleEl = h('div', { class: 'dt' }, '');
     nav = h('div', { class: 'pl-nav' }, h('button', { class: 'btn sm', onclick: () => step(-1) }, '←'), titleEl, h('button', { class: 'btn sm', onclick: () => step(1) }, '→'),
       h('button', { class: 'btn sm moon', onclick: () => { S.date = todayStr(); load(); } }, 'Hoje'));
-    tabs = [['hoje', 'Hoje'], ['semana', 'Semana'], ['metas', 'Metas & Progresso']].map(([id, t]) => [id, h('button', { class: 'chip', onclick: () => { S.tab = id; draw(); } }, t)]);
+    tabs = [['hoje', 'Hoje'], ['semana', 'Semana'], ['metas', 'Metas & Progresso'], ['feed', '📸 Feed']].map(([id, t]) => [id, h('button', { class: 'chip', onclick: () => { S.tab = id; draw(); } }, t)]);
     body = h('div', {}, h('div', { class: 'loading' }, 'Carregando…'));
     c.append(A.pageHead('Planner', h('button', { class: 'btn sm sun', onclick: () => taskModal(null, S.date) }, '+ Afazer'), h('button', { class: 'btn sm sun', onclick: () => printModal(null, S.date) }, '+ Impressão')),
       h('div', { class: 'chips pl-tabs' }, ...tabs.map(t => t[1])), nav, body);
     draw();
-    return () => { body = null; hideTip(); if (tip) { tip.remove(); tip = null; } };
+    return () => { body = null; if (window.PlannerFeed) { window.PlannerFeed.unmount(); window.PlannerFeed.purge(); } hideTip(); if (tip) { tip.remove(); tip = null; } };
   } });
 
   // utilitarios expostos para teste em node (sem DOM)

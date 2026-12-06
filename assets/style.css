@@ -223,3 +223,15 @@ div.mk-card{cursor:default}div.mk-card:hover{transform:none;box-shadow:none}
 @keyframes wiggle{0%,92%,100%{rotate:0deg}94%{rotate:-10deg}96%{rotate:10deg}98%{rotate:-6deg}}
 @keyframes lbl{0%,100%{transform:translateY(-50%)}50%{transform:translateY(-58%)}}
 @media(max-width:520px){.fablbl{font-size:.85rem;padding:8px 12px;right:88px}.fab{right:14px;bottom:14px}}
+
+.qresult small a.qmail{color:var(--sun);font-weight:700}.qresult .btn.ghost{margin-top:4px}
+/* chat: formulario inicial com campos grandes */
+.chat{width:min(430px,100% - 24px);height:min(660px,calc(100vh - 130px))}
+.chatstart{padding:26px 22px;gap:12px}
+.chatstart h3{font-size:1.5rem}.chatstart p{font-size:1rem;margin-bottom:6px}
+.chatstart input{width:100%;padding:17px 18px;font-size:1.1rem;font-family:inherit;border-radius:16px;border:2px solid var(--line);background:var(--card);color:var(--tx);outline:none;min-height:58px;transition:.2s}
+.chatstart input:focus{border-color:var(--sun);box-shadow:0 0 0 4px rgba(255,157,28,.18)}
+.chatstart input::placeholder{color:var(--mut)}
+.chatstart .btn{width:100%;justify-content:center;padding:17px;font-size:1.1rem;border-radius:16px;margin-top:4px}
+.composer input[type=text]{font-size:1.05rem;padding:14px 18px}
+@media(max-width:520px){.chat{right:8px;left:8px;width:auto;bottom:100px}}

@@ -10,6 +10,9 @@ const PL_DEFAULTS = ['tasks_day' => 5, 'prints_day' => 2, 'hours_day' => 8, 'cap
 const PL_ROUTES = ['plan_day', 'plan_week', 'plan_progress', 'plan_task_save', 'plan_task_toggle', 'plan_task_move', 'plan_task_delete',
     'plan_print_save', 'plan_print_status', 'plan_print_move', 'plan_print_delete', 'plan_goals_get', 'plan_goals_save'];
 
+// feed privado de fotos dos projetos (aba "Feed" do Planner): rotas feed_* em feed.php
+if (is_file(__DIR__ . '/feed.php')) require __DIR__ . '/feed.php';
+
 if (!in_array($a, PL_ROUTES, true)) return;
 
 function pl_migrate(): void {

@@ -118,6 +118,7 @@ function erp_order_upsert(array $d): array {
         if ($ex['status'] !== $status && !in_array($ex['status'], ['enviado', 'entregue'], true)) {
             $db->prepare('UPDATE orders SET status=?, paid_at=COALESCE(paid_at, ?) WHERE id=?')->execute([$status, in_array($status, ERP_PAID, true) ? time() : null, $ex['id']]);
         }
+        require_once ROOT . '/inc/sales.php'; sale_register((int)$ex['id']);
         return ['id' => (int)$ex['id'], 'created' => false];
     }
     $base = erp_channel_prefix($channel) . '-' . ($ext !== '' ? preg_replace('/[^A-Za-z0-9]/', '', $ext) : strtoupper(substr(bin2hex(random_bytes(3)), 0, 5)));
@@ -127,7 +128,8 @@ function erp_order_upsert(array $d): array {
        ->execute([$code, null, mb_substr((string)$d['name'], 0, 80), mb_substr((string)($d['phone'] ?? ''), 0, 30), mb_substr((string)($d['email'] ?? ''), 0, 120), mb_substr($addr, 0, 400),
             json_encode($items, JSON_UNESCAPED_UNICODE), $total, (float)($d['shipping'] ?? 0), $status, mb_substr((string)($d['notes'] ?? ''), 0, 600), (int)($d['date'] ?? time()), $channel, $ext !== '' ? $ext : null,
             $rec ? json_encode($rec, JSON_UNESCAPED_UNICODE) : '', (string)($d['tracking'] ?? ''), (string)($d['carrier'] ?? ''), in_array($status, ERP_PAID, true) ? time() : null]);
-    return ['id' => (int)$db->lastInsertId(), 'created' => true];
+    $newId = (int)$db->lastInsertId(); require_once ROOT . '/inc/sales.php'; sale_register($newId);
+    return ['id' => $newId, 'created' => true];
 }
 
 // ---------- CSV ----------
@@ -518,6 +520,7 @@ case 'ship_dispatch':
     $d = erp_in(); $o = erp_one('SELECT * FROM orders WHERE id=?', [(int)($d['id'] ?? 0)]); if (!$o) fail('Pedido nao encontrado');
     $track = trim((string)($d['tracking'] ?? $o['tracking'])); $carrier = trim((string)($d['carrier'] ?? $o['carrier']));
     db()->prepare("UPDATE orders SET status='enviado', tracking=?, carrier=?, shipped_at=?, paid_at=COALESCE(paid_at,?) WHERE id=?")->execute([$track, $carrier, time(), time(), $o['id']]);
+    require_once ROOT . '/inc/sales.php'; sale_register((int)$o['id']);
     if (!empty($d['notify']) && $o['chat_id']) {
         $body = "Seu pedido {$o['code']} foi enviado! 📦" . ($track !== '' ? " Código de rastreio: $track" . ($carrier !== '' ? " ($carrier)" : '') : '');
         if ($track !== '') erp_chat_msg((int)$o['chat_id'], 'link', $body, ['url' => erp_tracking_url($carrier, $track), 'label' => 'Rastrear pedido', 'amount' => 0]);

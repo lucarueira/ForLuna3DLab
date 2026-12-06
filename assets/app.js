@@ -81,7 +81,9 @@ function layout() {
         field('Peso estimado (g)', h('input', { id: 'qg', type: 'number', min: 1, value: 50, oninput: calcQuote })),
         field('Tempo de impressão (h)', h('input', { id: 'qh', type: 'number', min: 0.5, step: 0.5, value: 3, oninput: calcQuote })))),
     h('div', { class: 'qresult' }, icon('impressora', ''), h('small', {}, 'Estimativa a partir de'), h('div', { class: 'big grad', id: 'qout' }, 'R$ 0'), h('small', {}, 'Valor final confirmado após análise do arquivo.'),
-      h('button', { class: 'btn sun', onclick: sendQuote }, icon('chat'), 'Pedir esse orçamento no chat'))));
+      h('button', { class: 'btn sun', onclick: sendQuote }, icon('chat'), 'Pedir esse orçamento no chat'),
+      s.quote_email && h('a', { class: 'btn ghost', href: '#', onclick: e => { e.preventDefault(); mailQuote(); } }, icon('email'), 'Enviar por e-mail'),
+      s.quote_email && h('small', {}, 'ou escreva para ', h('a', { href: 'mailto:' + s.quote_email, class: 'qmail' }, s.quote_email)))));
   // galeria: postagens do admin; se ainda nao houver, mostra as fotos dos produtos
   const gal = S.posts.length ? S.posts.map(p => ({ img: p.image, title: p.title, text: p.body, date: p.created_at, go: () => openPost(p) }))
     : S.products.filter(p => pic(p)).map(p => ({ img: pic(p), title: p.name, text: brl(p.price), go: () => openProduct(p.id) }));
@@ -92,6 +94,7 @@ function layout() {
     h('div', {}, h('img', { class: 'seal', src: 'assets/selo.png', alt: 'Site verificado e seguro' }), h('p', {}, s.about)),
     h('div', {}, h('h4', {}, 'Contato'), h('ul', {}, s.whatsapp && h('li', {}, icon('whatsapp'), h('a', { href: 'https://wa.me/' + s.whatsapp.replace(/\D/g, ''), target: '_blank', rel: 'noopener' }, 'WhatsApp')),
       s.instagram && h('li', {}, icon('instagram'), h('a', { href: s.instagram.startsWith('http') ? s.instagram : 'https://instagram.com/' + s.instagram.replace('@', ''), target: '_blank', rel: 'noopener' }, 'Instagram')),
+      s.quote_email && h('li', {}, icon('email'), h('a', { href: 'mailto:' + s.quote_email + '?subject=' + encodeURIComponent('Orçamento') }, s.quote_email + ' (orçamentos)')),
       s.email && h('li', {}, icon('email'), h('a', { href: 'mailto:' + s.email }, s.email)), h('li', {}, icon('chat'), h('a', { href: '#', onclick: e => { e.preventDefault(); openChat(); } }, 'Chat da loja')))),
     h('div', {}, h('h4', {}, 'Compra segura'), h('ul', {}, h('li', {}, icon('escudo'), 'Pix pelo chat, sem cadastro'), h('li', {}, icon('caixa'), 'Embalagem reforçada'), h('li', {}, icon('entrega'), 'Envio para todo o Brasil'))),
     h('div', { class: 'copy' }, `© ${new Date().getFullYear()} ${s.store_name}. Todos os direitos reservados.`)));
@@ -160,6 +163,11 @@ function buy(p) { openChat(prodMsg(p)); }
 function calcQuote() {
   const g = +$('#qg').value || 0, hh = +$('#qh').value || 0, m = +$('#qmat').value || 1, q = Math.max(1, +$('#qqty').value || 1);
   const v = Math.max(+S.set.min_quote || 0, (g * S.set.price_gram + hh * S.set.price_hour) * m) * q; $('#qout').textContent = brl(v);
+}
+function mailQuote() {
+  const mat = $('#qmat').selectedOptions[0].text;
+  const body = `Olá! Gostaria de um orçamento.\n\nMaterial: ${mat}\nQuantidade: ${$('#qqty').value}\nPeso estimado: ~${$('#qg').value} g\nTempo de impressão: ~${$('#qh').value} h\nEstimativa do site: ${$('#qout').textContent}\n\nDescrição do que preciso (anexe o arquivo 3D ou fotos, se tiver):\n\n`;
+  location.href = `mailto:${S.set.quote_email}?subject=${encodeURIComponent('Orçamento - ' + S.set.store_name)}&body=${encodeURIComponent(body)}`;
 }
 function sendQuote() { const mat = $('#qmat').selectedOptions[0].text;
   openChat(`Olá! Quero um orçamento: ${$('#qqty').value}x peça em ${mat}, ~${$('#qg').value}g, ~${$('#qh').value}h de impressão (estimativa do site: ${$('#qout').textContent}). Vou enviar o arquivo 3D.`); }

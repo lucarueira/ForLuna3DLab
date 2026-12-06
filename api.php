@@ -52,6 +52,7 @@ function msg_out(array $m): array {
 
 switch ($a) {
 case 'catalog':
+    require_once __DIR__ . '/inc/monthly_report.php'; monthly_report_maybe(); // relatorio mensal por e-mail (1x por mes)
     $cats = $db->query('SELECT id,name,slug FROM categories ORDER BY sort,name')->fetchAll();
     $prods = array_map('prod_row', $db->query('SELECT * FROM products WHERE active=1 ORDER BY featured DESC, id DESC')->fetchAll());
     $posts = $db->query('SELECT id,title,body,image,created_at FROM posts WHERE published=1 ORDER BY id DESC LIMIT 9')->fetchAll();
@@ -84,6 +85,7 @@ case 'chat_send':
     $type = ($in['type'] ?? '') === 'paid' ? 'paid' : 'text';
     $id = add_msg((int)$c['id'], 'user', $type, mb_substr($body, 0, 2000));
     if ($c['closed']) $db->prepare('UPDATE chats SET closed=0 WHERE id=?')->execute([$c['id']]);
+    notify_admin((int)$c['id'], $body);
     out(['id' => $id]);
 
 case 'chat_upload':
@@ -95,11 +97,13 @@ case 'chat_upload':
     if (in_array($ext, ['jpg','jpeg','png','webp','gif'], true)) {
         $url = save_image($f, 'chat', 1400);
         add_msg((int)$c['id'], 'user', 'image', '', ['url' => $url]);
+        notify_admin((int)$c['id'], '[enviou uma imagem]');
     } elseif (in_array($ext, ['stl','3mf','obj','step','stp','zip'], true)) {
         if ($f['size'] > 40 * 1024 * 1024) fail('Arquivo muito grande (max 40MB)');
         $fid = bin2hex(random_bytes(10)) . '.' . $ext;
         move_uploaded_file($f['tmp_name'], DATA . '/files/' . $fid);
         add_msg((int)$c['id'], 'user', 'file', '', ['file' => $fid, 'name' => mb_substr(basename($f['name']), 0, 80), 'size' => (int)$f['size']]);
+        notify_admin((int)$c['id'], '[enviou um arquivo 3D: ' . mb_substr(basename($f['name']), 0, 60) . ']');
     } else fail('Envie imagem (jpg/png/webp) ou modelo 3D (stl, 3mf, obj, step, zip)');
     out(['ok' => 1]);
 
@@ -132,6 +136,7 @@ case 'order_create':
     $lines = array_map(fn($i) => $i['qty'] . 'x ' . $i['name'] . ' — ' . brl($i['price'] * $i['qty']), $items);
     add_msg((int)$chat['id'], 'user', 'order', "Novo pedido $code\n" . implode("\n", $lines) . "\nSubtotal: " . brl($total), ['code' => $code, 'total' => $total]);
     add_msg((int)$chat['id'], 'admin', 'text', "Recebemos seu pedido $code! 🚀 Vamos confirmar o frete e te enviar a cobrança por aqui mesmo.");
+    notify_admin((int)$chat['id'], "Novo pedido $code — " . brl($total) . ' (' . count($items) . ' item(ns))');
     out(['code' => $code, 'token' => $token, 'total' => $total]);
 
 default:

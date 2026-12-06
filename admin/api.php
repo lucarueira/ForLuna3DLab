@@ -6,6 +6,20 @@ header('Cache-Control: no-store');
 session_name('flsess');
 session_set_cookie_params(['httponly' => true, 'samesite' => 'Strict', 'secure' => !empty($_SERVER['HTTPS']), 'path' => '/']);
 session_start();
+// app de chat (/chat/): sessao propria por cookie (30 dias), escopo restrito, revalidada no banco a cada requisicao
+// (cai sozinha se a senha do admin mudar: pwv gravado na criacao precisa ser igual a admins.pw_ver)
+if (($_SESSION['scope'] ?? '') === 'chat') $_SESSION = [];
+$appTok = (string)($_COOKIE['flapp'] ?? '');
+if (empty($_SESSION['admin']) && preg_match('/^[a-f0-9]{48}$/', $appTok)) {
+    $aq = db()->prepare('SELECT s.id AS sid, s.remember, s.last_seen, a.id, a.user, a.pw_ver FROM app_sessions s JOIN admins a ON a.id=s.admin_id WHERE s.hash=? AND s.exp>? AND s.pwv=a.pw_ver');
+    $aq->execute([hash('sha256', $appTok), now()]);
+    if ($ar = $aq->fetch()) {
+        $_SESSION = ['admin' => (int)$ar['id'], 'user' => $ar['user'], 'scope' => 'chat', 'csrf' => substr(hash_hmac('sha256', 'csrf', $appTok), 0, 32),
+            'pwv' => (int)$ar['pw_ver'], 'born' => now(), 'seen' => now(), 'ua' => hash('sha256', $_SERVER['HTTP_USER_AGENT'] ?? '')];
+        // janela deslizante: renova a validade no maximo 1x por hora
+        if (now() - (int)$ar['last_seen'] > 3600) db()->prepare('UPDATE app_sessions SET last_seen=?, exp=? WHERE id=?')->execute([now(), now() + ($ar['remember'] ? 2592000 : 86400), $ar['sid']]);
+    }
+}
 // sessao: expira por inatividade (2h) / duracao maxima (12h) e fica presa ao navegador
 if (!empty($_SESSION['admin'])) {
     $ua = hash('sha256', $_SERVER['HTTP_USER_AGENT'] ?? '');
@@ -99,8 +113,42 @@ if ($a === 'login_verify' || $a === 'login_resend') {
     $db->prepare('DELETE FROM login_codes WHERE id=?')->execute([$row['id']]);
     login_ok($u);
 }
+// app de chat: acesso so com codigo de 6 digitos enviado ao e-mail do administrador (sem senha)
+if ($a === 'chatapp_code') {
+    if (!rate_ok('appcode', 4, 3600)) fail('Muitos pedidos de codigo. Aguarde um pouco e tente de novo.', 429);
+    $email = strtolower(trim((string)(input()['email'] ?? '')));
+    $st = $db->prepare('SELECT * FROM admins WHERE lower(user)=?'); $st->execute([$email]); $u = $st->fetch();
+    if ($u && str_contains($u['user'], '@')) {
+        $last = $db->prepare('SELECT last_sent FROM app_codes WHERE admin_id=?'); $last->execute([$u['id']]); $last = (int)$last->fetchColumn();
+        if (now() - $last >= 45) { // reenvio minimo de 45 s (silencioso: a resposta e sempre a mesma)
+            $code = (string)random_int(100000, 999999); $salt = bin2hex(random_bytes(8));
+            $db->prepare('DELETE FROM app_codes WHERE admin_id=?')->execute([$u['id']]);
+            $db->prepare('INSERT INTO app_codes(admin_id,hash,salt,exp,last_sent) VALUES(?,?,?,?,?)')->execute([$u['id'], hash('sha256', $code . $salt), $salt, now() + 600, now()]);
+            send_mail($u['user'], "Código do app de chat: $code", "Olá!\n\nSeu código para entrar no app de chat da For Luna 3D Lab é:\n\n    $code\n\nEle vale por 10 minutos. Se não foi você, ignore este e-mail.\n\nIP do pedido: " . client_ip() . "\n");
+        }
+    }
+    usleep(random_int(200000, 500000));
+    out(['ok' => 1]);
+}
+if ($a === 'chatapp_verify') {
+    $in = input();
+    if (!rate_ok('appverify', 10, 900, false)) fail('Muitas tentativas. Aguarde 15 minutos.', 429);
+    $email = strtolower(trim((string)($in['email'] ?? ''))); $code = preg_replace('/\D/', '', (string)($in['code'] ?? '')); $remember = !isset($in['remember']) || !empty($in['remember']);
+    $st = $db->prepare('SELECT * FROM admins WHERE lower(user)=?'); $st->execute([$email]); $u = $st->fetch();
+    $r = null; if ($u) { $q = $db->prepare('SELECT * FROM app_codes WHERE admin_id=?'); $q->execute([$u['id']]); $r = $q->fetch(); }
+    if (!$u || !$r || $r['exp'] < now() || $r['tries'] >= 5) { rate_ok('appverify', 10, 900); usleep(400000); fail('Codigo invalido ou expirado. Peca um novo.', 422); }
+    if (!hash_equals($r['hash'], hash('sha256', $code . $r['salt']))) { $db->prepare('UPDATE app_codes SET tries=tries+1 WHERE id=?')->execute([$r['id']]); rate_ok('appverify', 10, 900); usleep(400000); fail('Codigo incorreto', 422); }
+    $db->prepare('DELETE FROM app_codes WHERE admin_id=?')->execute([$u['id']]);
+    $db->prepare('DELETE FROM app_sessions WHERE exp<?')->execute([now()]);
+    $tok = bin2hex(random_bytes(24)); $ttl = $remember ? 2592000 : 86400;
+    $db->prepare('INSERT INTO app_sessions(admin_id,hash,created,last_seen,exp,remember,pwv) VALUES(?,?,?,?,?,?,?)')->execute([$u['id'], hash('sha256', $tok), now(), now(), now() + $ttl, $remember ? 1 : 0, (int)$u['pw_ver']]);
+    setcookie('flapp', $tok, ['expires' => $remember ? now() + $ttl : 0, 'path' => '/', 'secure' => !empty($_SERVER['HTTPS']), 'httponly' => true, 'samesite' => 'Strict']);
+    out(['ok' => 1, 'csrf' => substr(hash_hmac('sha256', 'csrf', $tok), 0, 32), 'user' => $u['user']]);
+}
 if (empty($_SESSION['admin'])) fail('Nao autenticado', 401);
-if ($a === 'me') out(['user' => $_SESSION['user'], 'csrf' => $_SESSION['csrf']]);
+// sessao do app de chat: so as rotas do atendimento (nada de produtos, pedidos, financeiro, configuracoes...)
+if (($_SESSION['scope'] ?? '') === 'chat' && !in_array($a, ['me', 'logout', 'stats', 'chats', 'chat_messages', 'chat_send', 'chat_upload', 'chat_pix', 'chat_link', 'chat_close', 'download'], true)) fail('Acesso restrito ao chat', 403);
+if ($a === 'me') out(['user' => $_SESSION['user'], 'csrf' => $_SESSION['csrf'], 'scope' => $_SESSION['scope'] ?? 'admin']);
 // GETs de leitura de arquivos (download, modelos 3D, miniaturas) dispensam o header CSRF: usados em <a>/<img>; exigem sessao + cookie SameSite=Strict
 if (!in_array($a, ['download', 'mod_file', 'mod_thumb'], true) && !hash_equals($_SESSION['csrf'], (string)($_SERVER['HTTP_X_CSRF'] ?? ''))) fail('Sessao invalida', 403);
 
@@ -116,10 +164,16 @@ function del_upload(?string $url): void {
 function msg_out(array $m): array { $m['meta'] = json_decode($m['meta'] ?: '{}', true) ?: new stdClass(); return $m; }
 
 switch ($a) {
-case 'logout': session_destroy(); out(['ok' => 1]);
+case 'logout':
+    if (($_SESSION['scope'] ?? '') === 'chat' && preg_match('/^[a-f0-9]{48}$/', $appTok)) {
+        $db->prepare('DELETE FROM app_sessions WHERE hash=?')->execute([hash('sha256', $appTok)]);
+        setcookie('flapp', '', ['expires' => 1, 'path' => '/', 'secure' => !empty($_SERVER['HTTPS']), 'httponly' => true, 'samesite' => 'Strict']);
+    }
+    session_destroy(); out(['ok' => 1]);
 
 case 'stats':
     $q = fn($s) => (int)$db->query($s)->fetchColumn();
+    if (($_SESSION['scope'] ?? '') === 'chat') out(['unread' => $q('SELECT COALESCE(SUM(unread_admin),0) FROM chats')]); // app: so o contador
     out([
         'unread' => $q('SELECT COALESCE(SUM(unread_admin),0) FROM chats'),
         'orders_new' => $q("SELECT COUNT(*) FROM orders WHERE status='novo'"),
@@ -200,6 +254,7 @@ case 'order_update':
     $status = (string)($d['status'] ?? '');
     if (!in_array($status, ['novo','aguardando','pago','producao','enviado','entregue','cancelado'], true)) fail('Status invalido');
     $db->prepare('UPDATE orders SET status=?, shipping=? WHERE id=?')->execute([$status, (float)($d['shipping'] ?? 0), $id]);
+    require_once ROOT . '/inc/sales.php'; sale_register($id); // venda registrada por e-mail (vendas@)
     $o = $db->prepare('SELECT * FROM orders WHERE id=?'); $o->execute([$id]); $o = $o->fetch();
     if ($o && !empty($d['notify']) && $o['chat_id']) {
         $labels = ['aguardando' => 'aguardando pagamento', 'pago' => 'pagamento confirmado ✅', 'producao' => 'em produção na impressora 🖨️', 'enviado' => 'enviado 📦', 'entregue' => 'entregue 🎉', 'cancelado' => 'cancelado'];
@@ -261,7 +316,7 @@ case 'settings_get':
     $o = []; foreach ($db->query('SELECT k,v FROM settings') as $r) $o[$r['k']] = $r['v']; out($o);
 case 'settings_save':
     $st = $db->prepare('INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v');
-    foreach (input() as $k => $v) if (preg_match('/^[a-z0-9_]+$/', (string)$k) && is_scalar($v)) $st->execute([$k, str_ends_with((string)$k, '_store') ? https_url((string)$v) : trim((string)$v)]);
+    foreach (input() as $k => $v) if (preg_match('/^[a-z0-9_]+$/', (string)$k) && is_scalar($v)) $st->execute([$k, (str_ends_with((string)$k, '_store') || $k === 'site_url') ? https_url((string)$v) : ($k === 'notify_email' ? (filter_var(trim((string)$v), FILTER_VALIDATE_EMAIL) ?: '') : trim((string)$v))]);
     out(['ok' => 1]);
 case 'password':
     $d = input();

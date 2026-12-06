@@ -50,13 +50,20 @@ function db(): PDO {
     CREATE INDEX IF NOT EXISTS idx_msg_chat ON messages(chat_id, id);
     CREATE TABLE IF NOT EXISTS login_codes(id INTEGER PRIMARY KEY, admin_id INTEGER, hash TEXT, exp INTEGER, tries INTEGER DEFAULT 0, sent INTEGER DEFAULT 0, last_sent INTEGER DEFAULT 0);
     CREATE TABLE IF NOT EXISTS pw_resets(id INTEGER PRIMARY KEY, admin_id INTEGER, hash TEXT, exp INTEGER, tries INTEGER DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS app_codes(id INTEGER PRIMARY KEY, admin_id INTEGER, hash TEXT, salt TEXT, exp INTEGER, tries INTEGER DEFAULT 0, last_sent INTEGER DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS app_sessions(id INTEGER PRIMARY KEY, admin_id INTEGER, hash TEXT UNIQUE, created INTEGER, last_seen INTEGER, exp INTEGER, remember INTEGER DEFAULT 1, pwv INTEGER DEFAULT 0);
     CREATE TABLE IF NOT EXISTS rate(k TEXT, ts INTEGER);
     CREATE INDEX IF NOT EXISTS idx_rate ON rate(k, ts);
     CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY, code TEXT UNIQUE, chat_id INTEGER, name TEXT, phone TEXT, email TEXT, address TEXT,
       items TEXT, total REAL, shipping REAL DEFAULT 0, status TEXT DEFAULT 'novo', notes TEXT DEFAULT '', created_at INTEGER);
     ");
     if (!in_array('pw_ver', array_column($pdo->query('PRAGMA table_info(admins)')->fetchAll(), 'name'), true)) $pdo->exec('ALTER TABLE admins ADD COLUMN pw_ver INTEGER DEFAULT 0');
+    if (!in_array('pwv', array_column($pdo->query('PRAGMA table_info(app_sessions)')->fetchAll(), 'name'), true)) $pdo->exec('ALTER TABLE app_sessions ADD COLUMN pwv INTEGER DEFAULT 0');
+    if (!in_array('notified_at', array_column($pdo->query('PRAGMA table_info(chats)')->fetchAll(), 'name'), true)) $pdo->exec('ALTER TABLE chats ADD COLUMN notified_at INTEGER DEFAULT 0');
     if ($new) seed($pdo);
+    // instalacoes antigas: garante os padroes do aviso por e-mail / app de chat
+    if (!$pdo->query("SELECT 1 FROM settings WHERE k='notify_email'")->fetchColumn())
+        $pdo->exec("INSERT OR IGNORE INTO settings(k,v) VALUES('notify_email','lucas.arueira@icloud.com'),('site_url','https://forluna3dlab.com.br')");
     return $pdo;
 }
 
@@ -68,6 +75,7 @@ function seed(PDO $pdo): void {
         'pix_key' => '', 'pix_name' => 'FOR LUNA 3D LAB', 'pix_city' => 'BRASIL', 'pix_discount' => '5', 'pay_link' => '',
         'price_gram' => '0.45', 'price_hour' => '3.5', 'min_quote' => '25', 'chat_greeting' => 'Olá! 🌙 Bem-vindo(a) à For Luna 3D Lab. Como podemos ajudar?',
         'about' => 'A For Luna 3D Lab nasceu da paixão por transformar ideias em objetos reais. Trabalhamos com PLA e PETG, sempre com acabamento caprichado.',
+        'notify_email' => 'lucas.arueira@icloud.com', 'site_url' => 'https://forluna3dlab.com.br',
     ];
     $st = $pdo->prepare('INSERT OR IGNORE INTO settings(k,v) VALUES(?,?)');
     foreach ($defaults as $k => $v) $st->execute([$k, $v]);
@@ -95,8 +103,8 @@ function setting(string $k, string $d = ''): string {
 }
 
 function public_settings(): array {
-    $keys = ['store_name','tagline','hero_title','hero_sub','whatsapp','instagram','email','notice','pix_discount','price_gram','price_hour','min_quote','chat_greeting','about'];
-    $o = []; foreach ($keys as $k) $o[$k] = setting($k);
+    $keys = ['quote_email', 'store_name','tagline','hero_title','hero_sub','whatsapp','instagram','email','notice','pix_discount','price_gram','price_hour','min_quote','chat_greeting','about'];
+    $o = []; foreach ($keys as $k) $o[$k] = setting($k, $k === 'quote_email' ? 'orcamento@forluna3dlab.com.br' : '');
     foreach (['ml_store', 'amazon_store', 'shopee_store'] as $k) $o[$k] = https_url(setting($k));
     $o['pix_enabled'] = setting('pix_key') !== '';
     return $o;
@@ -204,7 +212,7 @@ function send_mail(string $to, string $subject, string $text): bool {
 " . $text, FILE_APPEND); return true; } // teste local
     $cfgFile = DATA . '/mail.json';
     $cfg = is_file($cfgFile) ? (json_decode((string)file_get_contents($cfgFile), true) ?: []) : [];
-    $from = $cfg['from'] ?? 'lucas.arueira@slomdev.com';
+    $from = $cfg['from'] ?? 'verifica@forluna3dlab.com.br';
     $name = 'For Luna 3D Lab';
     $head = "From: =?UTF-8?B?" . base64_encode($name) . "?= <$from>\r\nReply-To: $from\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\nX-Mailer: ForLuna";
     $subj = '=?UTF-8?B?' . base64_encode($subject) . '?=';
@@ -235,4 +243,34 @@ function watermark(GdImage &$img): void {
     $tw = (int)max(90, min($w * 0.22, 420)); $th = (int)($tw * imagesy($wm) / imagesx($wm));
     $m = (int)max(8, $w * 0.025);
     imagecopyresampled($img, $wm, $w - $tw - $m, $h - $th - $m, 0, 0, $tw, $th, imagesx($wm), imagesy($wm));
+}
+
+// ---------- Aviso por e-mail de mensagem nova no chat ----------
+/** Agenda o aviso para DEPOIS da resposta ao cliente (nao atrasa o chat). Limites: 1 e-mail/conversa a cada 10 min e 20/hora no total. */
+function notify_admin(int $chatId, string $preview): void {
+    register_shutdown_function(function () use ($chatId, $preview) {
+        if (function_exists('fastcgi_finish_request')) @fastcgi_finish_request();
+        elseif (function_exists('litespeed_finish_request')) @litespeed_finish_request();
+        try { notify_admin_now($chatId, $preview); } catch (Throwable $e) { error_log('notify_admin: ' . $e); }
+    });
+}
+function notify_admin_now(int $chatId, string $preview): void {
+    $to = trim(setting('notify_email'));
+    if (!filter_var($to, FILTER_VALIDATE_EMAIL)) return;
+    $pdo = db(); $now = now();
+    // reserva o direito de avisar esta conversa (atomico: evita e-mails duplicados em mensagens simultaneas)
+    $claim = $pdo->prepare('UPDATE chats SET notified_at=? WHERE id=? AND (notified_at IS NULL OR notified_at < ?)');
+    $claim->execute([$now, $chatId, $now - 600]);
+    if ($claim->rowCount() === 0) return;
+    $cnt = $pdo->prepare("SELECT COUNT(*) FROM rate WHERE k='notify_all' AND ts>?"); $cnt->execute([$now - 3600]);
+    if ((int)$cnt->fetchColumn() >= 20) return;
+    $pdo->prepare("INSERT INTO rate(k,ts) VALUES('notify_all',?)")->execute([$now]);
+    $c = $pdo->prepare('SELECT name,phone FROM chats WHERE id=?'); $c->execute([$chatId]); $c = $c->fetch();
+    if (!$c) return;
+    $clean = fn(string $s, int $n) => mb_substr(trim(preg_replace('/\s+/u', ' ', preg_replace('/[\x00-\x1F\x7F]/u', ' ', strip_tags($s)))), 0, $n);
+    $name = $clean((string)$c['name'], 60) ?: 'Cliente';
+    $url = rtrim(https_url(setting('site_url')) ?: 'https://forluna3dlab.com.br', '/') . '/chat/'; // nunca derivado de HTTP_HOST
+    send_mail($to, "Nova mensagem de $name no chat",
+        "Você recebeu uma nova mensagem na loja.\n\nCliente: $name" . ($c['phone'] ? "\nTelefone: " . $clean((string)$c['phone'], 30) : '') .
+        "\n\nMensagem:\n" . $clean($preview, 200) . "\n\nResponda pelo app de chat:\n$url\n\n(Você recebe no máximo 1 aviso a cada 10 minutos por conversa.)\n");
 }
