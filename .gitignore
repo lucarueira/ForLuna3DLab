@@ -1,0 +1,5 @@
+uploads/*
+!uploads/.htaccess
+!uploads/chat/.gitkeep
+*.sqlite*
+forluna-data/
