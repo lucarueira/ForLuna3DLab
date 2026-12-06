@@ -50,7 +50,7 @@ function layout() {
   const search = h('input', { type: 'search', placeholder: 'Buscar peças, chaveiros, decoração...', oninput: e => { S.q = e.target.value.toLowerCase(); renderProducts(); } });
   const header = h('header', { class: 'top' }, h('div', { class: 'wrap' },
     h('a', { class: 'brand', href: '#' }, h('img', { src: 'assets/logo.png', alt: s.store_name })),
-    h('nav', { class: 'links' }, h('a', { href: '#loja' }, 'Loja'), h('a', { href: '#galeria' }, 'Galeria'), h('a', { href: '#orcamento' }, 'Orçamento'), h('a', { href: '#sobre' }, 'Sobre')),
+    h('nav', { class: 'links' }, h('a', { href: '#loja' }, 'Loja'), S.products.some(p => pic(p)) || S.posts.length ? h('a', { href: '#galeria' }, 'Galeria') : null, h('a', { href: '#orcamento' }, 'Orçamento'), h('a', { href: '#sobre' }, 'Sobre')),
     h('div', { class: 'search' }, icon('busca'), search),
     themeBtn,
     h('button', { class: 'iconbtn', title: 'Falar com a loja', onclick: () => openChat() }, icon('chat'))));
@@ -79,10 +79,13 @@ function layout() {
         field('Tempo de impressão (h)', h('input', { id: 'qh', type: 'number', min: 0.5, step: 0.5, value: 3, oninput: calcQuote })))),
     h('div', { class: 'qresult' }, icon('impressora', ''), h('small', {}, 'Estimativa a partir de'), h('div', { class: 'big grad', id: 'qout' }, 'R$ 0'), h('small', {}, 'Valor final confirmado após análise do arquivo.'),
       h('button', { class: 'btn sun', onclick: sendQuote }, icon('chat'), 'Pedir esse orçamento no chat'))));
-  const posts = S.posts.length ? h('section', { class: 'sec wrap', id: 'galeria' }, h('h2', {}, 'Galeria de ', h('span', { class: 'grad' }, 'trabalhos')), h('p', { class: 'sub' }, 'Peças que já saíram da nossa impressora. Gostou de alguma? Peça uma igual ou personalizada.'),
-    h('div', { class: 'posts' }, ...S.posts.map(p => h('article', { class: 'post', onclick: () => openPost(p) }, p.image && h('img', { src: p.image, alt: p.title, loading: 'lazy' }),
-      h('div', { class: 'bd' }, h('time', {}, new Date(p.created_at * 1000).toLocaleDateString('pt-BR')), h('h3', {}, p.title), h('p', {}, p.body.length > 140 ? p.body.slice(0, 140) + '…' : p.body)))))) : null;
-  const footer = h('footer', {}, h('div', { class: 'wrap' },
+  // galeria: postagens do admin; se ainda nao houver, mostra as fotos dos produtos
+  const gal = S.posts.length ? S.posts.map(p => ({ img: p.image, title: p.title, text: p.body, date: p.created_at, go: () => openPost(p) }))
+    : S.products.filter(p => pic(p)).map(p => ({ img: pic(p), title: p.name, text: brl(p.price), go: () => openProduct(p.id) }));
+  const posts = gal.length ? h('section', { class: 'sec wrap', id: 'galeria' }, h('h2', {}, 'Galeria de ', h('span', { class: 'grad' }, 'trabalhos')), h('p', { class: 'sub' }, 'Peças que já saíram da nossa impressora. Gostou de alguma? Peça uma igual ou personalizada.'),
+    h('div', { class: 'posts' }, ...gal.map(g => h('article', { class: 'post', onclick: g.go }, g.img && h('img', { src: g.img, alt: g.title, loading: 'lazy' }),
+      h('div', { class: 'bd' }, g.date && h('time', {}, new Date(g.date * 1000).toLocaleDateString('pt-BR')), h('h3', {}, g.title), h('p', {}, g.text.length > 140 ? g.text.slice(0, 140) + '…' : g.text)))))) : null;
+  const footer = h('footer', { id: 'sobre' }, h('div', { class: 'wrap' },
     h('div', {}, h('img', { class: 'seal', src: 'assets/selo.png', alt: 'Site verificado e seguro' }), h('p', {}, s.about)),
     h('div', {}, h('h4', {}, 'Contato'), h('ul', {}, s.whatsapp && h('li', {}, icon('whatsapp'), h('a', { href: 'https://wa.me/' + s.whatsapp.replace(/\D/g, ''), target: '_blank', rel: 'noopener' }, 'WhatsApp')),
       s.instagram && h('li', {}, icon('instagram'), h('a', { href: s.instagram.startsWith('http') ? s.instagram : 'https://instagram.com/' + s.instagram.replace('@', ''), target: '_blank', rel: 'noopener' }, 'Instagram')),
