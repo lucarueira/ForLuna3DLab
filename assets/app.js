@@ -54,18 +54,21 @@ function layout() {
     h('div', { class: 'search' }, icon('busca'), search),
     themeBtn,
     h('button', { class: 'iconbtn', title: 'Falar com a loja', onclick: () => openChat() }, icon('chat'))));
+  const MKALL = [['ml_store', 'mercadolivre', 'Mercado Livre', 'mk-ml'], ['amazon_store', 'amazon', 'Amazon', 'mk-az'], ['shopee_store', 'shopee', 'Shopee', 'mk-sp']];
   const feat = S.products.slice(0, 3);
   const hero = h('div', { class: 'wrap hero' },
     h('div', {}, h('h1', {}, ...splitGrad(s.hero_title)), h('p', {}, s.hero_sub),
       h('div', { class: 'cta' },
         h('a', { class: 'btn sun', href: '#loja' }, icon('sacola'), 'Ver produtos'),
-        h('button', { class: 'btn moon', onclick: () => openChat() }, icon('chat'), 'Falar no chat'))),
+        h('button', { class: 'btn moon', onclick: () => openChat() }, icon('chat'), 'Falar no chat')),
+      h('div', { class: 'heromk' }, h('small', {}, 'Vendemos também no'), ...MKALL.map(([k, i, n]) => s[k] ? h('a', { href: s[k], target: '_blank', rel: 'noopener nofollow', title: n }, icon(i)) : h('span', { title: n }, icon(i))))),
     feat.length ? h('div', { class: 'showcase n' + feat.length }, ...feat.map((p, i) => h('a', { class: 'sc sc' + i, href: '#p=' + p.id, onclick: e => { e.preventDefault(); openProduct(p.id); } },
       pic(p) ? h('img', { src: pic(p), alt: p.name }) : icon('impressora', 'ph'), h('span', {}, h('b', {}, p.name), brl(p.price)))))
       : h('img', { class: 'herologo', src: 'assets/logo.png', alt: s.store_name }));
   const MK = [['ml_store', 'mercadolivre', 'Mercado Livre', 'mk-ml'], ['amazon_store', 'amazon', 'Amazon', 'mk-az'], ['shopee_store', 'shopee', 'Shopee', 'mk-sp']].filter(([k]) => s[k]);
-  const mkt = MK.length ? h('section', { class: 'wrap mkt' }, h('div', { class: 'mkt-t' }, h('h2', {}, 'Compre também nos ', h('span', { class: 'grad' }, 'marketplaces')), h('p', {}, 'Prefere comprar pela sua plataforma favorita? Estamos lá, com a mesma qualidade.')),
-    h('div', { class: 'mkt-g' }, ...MK.map(([k, i, n, cl]) => h('a', { class: 'mk-card ' + cl, href: s[k], target: '_blank', rel: 'noopener nofollow' }, icon(i), h('span', {}, h('b', {}, n), h('small', {}, 'Ir para nossa loja ↗')))))) : null;
+  const mkt = h('section', { class: 'wrap mkt' }, h('div', { class: 'mkt-t' }, h('h2', {}, 'Vendemos no ', h('span', { class: 'grad' }, 'Mercado Livre, Shopee e Amazon')), h('p', {}, 'Prefere comprar pela sua plataforma favorita? Estamos lá, com a mesma qualidade e a proteção do marketplace.')),
+    h('div', { class: 'mkt-g' }, ...MKALL.map(([k, i, n, cl]) => h(s[k] ? 'a' : 'div', s[k] ? { class: 'mk-card ' + cl, href: s[k], target: '_blank', rel: 'noopener nofollow' } : { class: 'mk-card ' + cl },
+      icon(i), h('span', {}, h('b', {}, n), h('small', {}, s[k] ? 'Ver nossa loja ↗' : 'Também vendemos aqui'))))));
   const shop = h('section', { class: 'sec wrap', id: 'loja' }, h('h2', {}, 'Escolha e ', h('span', { class: 'grad' }, 'compre pelo chat')),
     h('div', { class: 'toolbar' }, h('div', { class: 'chips', id: 'chips' }), h('select', { class: 'sortsel', title: 'Ordenar', onchange: e => { S.sort = e.target.value; renderProducts(); } },
       h('option', { value: 'new' }, 'Mais novos'), h('option', { value: 'asc' }, 'Menor preço'), h('option', { value: 'desc' }, 'Maior preço'), h('option', { value: 'az' }, 'A–Z'))), h('div', { class: 'grid', id: 'grid' }));
@@ -93,7 +96,7 @@ function layout() {
     h('div', {}, h('h4', {}, 'Compra segura'), h('ul', {}, h('li', {}, icon('escudo'), 'Pix pelo chat, sem cadastro'), h('li', {}, icon('caixa'), 'Embalagem reforçada'), h('li', {}, icon('entrega'), 'Envio para todo o Brasil'))),
     h('div', { class: 'copy' }, `© ${new Date().getFullYear()} ${s.store_name}. Todos os direitos reservados.`)));
   const notice = s.notice ? h('div', { class: 'notice' }, s.notice) : null;
-  return [notice, header, hero, shop, mkt, posts, quote, footer, h('div', { class: 'ov', id: 'ov', onclick: e => { if (e.target.id === 'ov') closeOv(); } }),
+  return [notice, header, hero, mkt, shop, posts, quote, footer, h('div', { class: 'ov', id: 'ov', onclick: e => { if (e.target.id === 'ov') closeOv(); } }),
     chatShell()].filter(Boolean);
 }
 const splitGrad = t => { const w = t.split(' '); const n = Math.max(1, Math.ceil(w.length / 3)); return [w.slice(0, -n).join(' ') + ' ', h('span', { class: 'grad' }, w.slice(-n).join(' '))]; };

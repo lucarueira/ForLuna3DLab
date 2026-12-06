@@ -196,3 +196,13 @@ section[id],footer[id]{scroll-margin-top:84px}
 .showcase.n1{grid-template-columns:minmax(0,420px)}.showcase.n2{grid-template-columns:repeat(2,1fr)}
 .sc span{flex-direction:column;align-items:flex-start;gap:2px;padding:30px 10px 9px;font-size:.88rem}
 @media(max-width:860px){.sc0{grid-column:auto;aspect-ratio:1/1}}
+
+/* marketplaces: foco na home */
+.heromk{display:flex;align-items:center;gap:12px;margin-top:22px;flex-wrap:wrap}.heromk small{color:var(--mut);font-weight:700}
+.heromk a,.heromk span{display:grid;place-items:center;width:54px;height:54px;border-radius:14px;background:var(--card);border:1px solid var(--line);transition:.2s}
+.heromk a:hover{transform:translateY(-3px);border-color:var(--sun)}.heromk img{width:40px;height:40px;object-fit:contain}
+.mkt{margin:26px auto 8px}
+.mkt-t h2{font-size:clamp(1.4rem,3.2vw,2.2rem)}
+.mk-card img{width:92px;height:92px}.mk-card{padding:22px 24px}
+div.mk-card{cursor:default}div.mk-card:hover{transform:none;box-shadow:none}
+.mkt-g{box-shadow:0 0 0 1px transparent}
