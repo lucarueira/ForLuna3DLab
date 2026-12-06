@@ -10,6 +10,7 @@ if (!defined('ROOT')) {
 }
 require_once dirname(__DIR__) . '/inc/erp_schema.php';
 require_once dirname(__DIR__) . '/inc/prof.php';
+require_once dirname(__DIR__) . '/inc/fin.php';
 erp_migrate();
 
 // ================= helpers =================
@@ -261,6 +262,30 @@ case 'fin_cashflow':
     }
     out($out);
 
+case 'fin_totals': // venda, gasto e lucro do periodo (+ comparacao com o periodo anterior)
+    $src = ($_GET['source'] ?? '') === 'lancado' ? 'lancado' : 'estimado'; $all = !empty($_GET['all']);
+    if ($all) {
+        $from = date('Y-m-d', (int)erp_val('SELECT COALESCE(MIN(created_at), ?) FROM orders', [time()]) ?: time());
+        $md = (string)erp_val("SELECT MIN(date) FROM fin_entries"); if ($md && $md < $from) $from = $md;
+        $to = date('Y-m-d');
+    } else { $from = erp_date($_GET['from'] ?? null, date('Y-m-01')); $to = erp_date($_GET['to'] ?? null, date('Y-m-t')); }
+    $cur = fin_period($from, $to, $src); $prev = null;
+    if (!$all) {
+        [$pf, $pt] = fin_prev_range($cur['from'], $cur['to']); $pp = fin_period($pf, $pt, $src);
+        $prev = ['from' => $pp['from'], 'to' => $pp['to'], 'venda' => $pp['venda'], 'gasto' => $pp['gasto'], 'lucro' => $pp['lucro'],
+            'd_venda' => fin_pct($cur['venda'], $pp['venda']), 'd_gasto' => fin_pct($cur['gasto'], $pp['gasto']), 'd_lucro' => fin_pct($cur['lucro'], $pp['lucro'])];
+    }
+    out(['cur' => $cur, 'prev' => $prev, 'source' => $src]);
+case 'fin_goal': // meta do mes + progresso/projecao/acoes + historico
+    $m = preg_match('/^\d{4}-\d{2}$/', $_GET['month'] ?? '') ? $_GET['month'] : date('Y-m');
+    $src = ($_GET['source'] ?? '') === 'lancado' ? 'lancado' : 'estimado';
+    $r = fin_goal_calc($m, $src); $r['history'] = fin_goal_history($src); out($r);
+case 'fin_goal_save':
+    $d = erp_in(); $m = preg_match('/^\d{4}-\d{2}$/', (string)($d['month'] ?? '')) ? $d['month'] : date('Y-m');
+    $g = prof_n($d['profit_goal'] ?? 0, 0, 100000000, 0); $s = prof_n($d['sales_goal'] ?? 0, 0, 100000000, 0); $o = (int)prof_n($d['orders_goal'] ?? 0, 0, 1000000, 0);
+    db()->prepare('INSERT INTO fin_goals(month,profit_goal,sales_goal,orders_goal,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(month) DO UPDATE SET profit_goal=excluded.profit_goal, sales_goal=excluded.sales_goal, orders_goal=excluded.orders_goal, updated_at=excluded.updated_at')
+        ->execute([$m, $g, $s, $o, time()]);
+    erp_audit('fin_goal_save', "$m lucro=$g vendas=$s pedidos=$o"); out(['ok' => 1]);
 case 'fin_sync': // lanca receita (idempotente) de pedidos pagos sem lancamento
     $n = 0; $ph = implode(',', array_fill(0, count(ERP_PAID), '?'));
     foreach (erp_q("SELECT * FROM orders WHERE status IN ($ph) AND id NOT IN (SELECT order_id FROM fin_entries WHERE order_id IS NOT NULL AND type='receita')", ERP_PAID) as $o) {

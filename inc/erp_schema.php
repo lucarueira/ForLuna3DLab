@@ -6,7 +6,7 @@ const ERP_UFS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG
 
 function erp_migrate(): void {
     $db = db();
-    if (erp_get('erp_schema_v') === '3') return;
+    if (erp_get('erp_schema_v') === '4') return;
     $db->exec("
     CREATE TABLE IF NOT EXISTS crm_meta(ckey TEXT PRIMARY KEY, tags TEXT DEFAULT '', email TEXT DEFAULT '');
     CREATE TABLE IF NOT EXISTS crm_notes(id INTEGER PRIMARY KEY, ckey TEXT, note TEXT, created_at INTEGER);
@@ -23,6 +23,7 @@ function erp_migrate(): void {
     CREATE TABLE IF NOT EXISTS recipes(product_id INTEGER, supply_id INTEGER, grams REAL DEFAULT 0, PRIMARY KEY(product_id, supply_id));
     CREATE TABLE IF NOT EXISTS product_cost(product_id INTEGER PRIMARY KEY, hours REAL DEFAULT 0, packaging REAL DEFAULT 0, extra REAL DEFAULT 0, fee_pct REAL DEFAULT 0, margin_pct REAL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS product_prof(product_id INTEGER PRIMARY KEY, hours REAL DEFAULT 0, post_min REAL DEFAULT 0, packaging REAL, extra REAL DEFAULT 0, margin_pct REAL, updated_at INTEGER);
+    CREATE TABLE IF NOT EXISTS fin_goals(month TEXT PRIMARY KEY, profit_goal REAL DEFAULT 0, sales_goal REAL DEFAULT 0, orders_goal INTEGER DEFAULT 0, updated_at INTEGER);
     CREATE TABLE IF NOT EXISTS sku_map(id INTEGER PRIMARY KEY, channel TEXT, sku TEXT, product_id INTEGER, UNIQUE(channel, sku));
     CREATE TABLE IF NOT EXISTS audit_log(id INTEGER PRIMARY KEY, user TEXT, action TEXT, detail TEXT DEFAULT '', created_at INTEGER);
     ");
@@ -31,7 +32,7 @@ function erp_migrate(): void {
         'dims' => "TEXT DEFAULT ''", 'ship_json' => "TEXT DEFAULT ''", 'paid_at' => 'INTEGER', 'label_printed' => 'INTEGER DEFAULT 0', 'stock_deducted' => 'INTEGER DEFAULT 0', 'shipped_at' => 'INTEGER'];
     foreach ($cols as $c => $def) if (!in_array($c, $have, true)) $db->exec("ALTER TABLE orders ADD COLUMN $c $def");
     $db->exec("CREATE UNIQUE INDEX IF NOT EXISTS ux_orders_ext ON orders(channel, external_id) WHERE external_id IS NOT NULL AND external_id != ''");
-    $db->prepare("INSERT INTO settings(k,v) VALUES('erp_schema_v','3') ON CONFLICT(k) DO UPDATE SET v=excluded.v")->execute();
+    $db->prepare("INSERT INTO settings(k,v) VALUES('erp_schema_v','4') ON CONFLICT(k) DO UPDATE SET v=excluded.v")->execute();
 }
 
 function erp_set(string $k, string $v): void {

@@ -118,9 +118,126 @@
   // =====================================================================
   // FINANCEIRO
   // =====================================================================
+  // =====================================================================
+  // FINANCEIRO: totais (venda / gasto / lucro) + metas do mes
+  // =====================================================================
+  const finCss = document.createElement('style');
+  finCss.textContent = `
+  .f-big{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-bottom:14px}
+  .f-card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;position:relative;overflow:hidden}
+  .f-card::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:var(--c,var(--sun))}
+  .f-card span.l{display:block;font-size:.78rem;color:var(--mut);font-weight:800;text-transform:uppercase;letter-spacing:.06em}
+  .f-card b.v{display:block;font-size:2rem;margin:6px 0 4px;color:var(--c,var(--tx));line-height:1.1}
+  .f-card.sale{--c:var(--sun2)}.f-card.cost{--c:#ff8c7a}.f-card.gain{--c:var(--ok)}.f-card.gain.neg{--c:var(--bad)}
+  .e-d{font-size:.82rem;font-weight:800}.e-d.good{color:var(--ok)}.e-d.badd{color:var(--bad)}
+  .e-i{cursor:help;color:var(--mut);font-size:.8rem;margin-left:4px}
+  .f-split{display:flex;height:14px;border-radius:99px;overflow:hidden;background:var(--bg2);margin:8px 0}.f-split i{display:block;height:100%}
+  .f-leg{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 16px;font-size:.88rem}
+  .f-leg div{display:flex;justify-content:space-between;gap:8px}.f-leg b{white-space:nowrap}
+  .f-pill{display:inline-block;padding:4px 12px;border-radius:99px;font-weight:800;font-size:.85rem;border:1px solid var(--line)}
+  .f-pill.ok{color:var(--ok);border-color:var(--ok)}.f-pill.warn{color:var(--warn);border-color:var(--warn)}.f-pill.late{color:var(--bad);border-color:var(--bad)}
+  .f-goal{margin:12px 0}.f-goal .t{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-weight:800}
+  .f-goal .e-prog{height:14px;margin:6px 0}.f-goal .s{font-size:.85rem;color:var(--mut)}
+  .f-act{margin:10px 0 0;padding-left:20px}.f-act li{margin:4px 0}
+  .f-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end;margin-bottom:10px}
+  `;
+  document.head.append(finCss);
+
+  const FIN_PER = [['mes', 'Este mês'], ['mespass', 'Mês passado'], ['30d', 'Últimos 30 dias'], ['ano', 'Este ano'], ['tudo', 'Tudo'], ['custom', 'Personalizado']];
+  function finRange(key, c) {
+    const n = new Date(), y = n.getFullYear(), m = n.getMonth();
+    if (key === 'mes') return [ymd(new Date(y, m, 1)), ymd(new Date(y, m + 1, 0))];
+    if (key === 'mespass') return [ymd(new Date(y, m - 1, 1)), ymd(new Date(y, m, 0))];
+    if (key === '30d') return [ymd(new Date(y, m, n.getDate() - 29)), ymd(n)];
+    if (key === 'ano') return [ymd(new Date(y, 0, 1)), ymd(n)];
+    return [c.from, c.to];
+  }
+  const finDelta = (v, goodUp) => v == null ? h('span', { class: 'e-d mut' }, 'sem comparação') : h('span', { class: 'e-d ' + ((v >= 0) === goodUp ? 'good' : 'badd') }, (v >= 0 ? '▲ ' : '▼ ') + Math.abs(v).toLocaleString('pt-BR') + '%');
+  const finInfo = t => h('span', { class: 'e-i', title: t }, 'ⓘ');
+  const FIN_COL = { cmv: '#ffcf4d', fees: '#3da5ff', taxes: '#b27cff', ship: '#7cc4ff', fixed: '#ff9d1c' };
+
+  function finBlocks() {
+    const st = { per: 'mes', from: ymd(new Date(new Date().getFullYear(), new Date().getMonth(), 1)), to: todayStr(), source: 'estimado', goalMonth: new Date().toISOString().slice(0, 7) };
+    const totals = h('div'), goals = h('div');
+    const cv = h('canvas', { class: 'e-chart', style: { height: '180px' } });
+    const fromI = inp(st.from, { type: 'date', onchange: e => { st.from = e.target.value; loadTotals(); } }), toI = inp(st.to, { type: 'date', onchange: e => { st.to = e.target.value; loadTotals(); } });
+    const range = h('span', { style: { display: 'none', gap: '8px' } }, fromI, toI);
+    const perS = sel(FIN_PER, st.per, { onchange: e => { st.per = e.target.value; range.style.display = st.per === 'custom' ? 'inline-flex' : 'none'; loadTotals(); } });
+    const srcS = sel([['estimado', 'Custos fixos: estimados (configuração)'], ['lancado', 'Custos fixos: despesas lançadas']], st.source, { onchange: e => { st.source = e.target.value; loadTotals(); loadGoals(); } });
+    const bar = h('div', { class: 'e-bar' }, perS, range, srcS, h('span', { class: 'sp' }), finInfo('Venda, gasto e lucro usam os mesmos cálculos da página Lucro & Precificação, então os números batem.'));
+
+    async function loadTotals() {
+      totals.replaceChildren(loading());
+      try {
+        const [from, to] = finRange(st.per, st);
+        const r = await get('fin_totals', { from, to, source: st.source, all: st.per === 'tudo' ? 1 : '' }), d = r.cur, p = r.prev;
+        const pv = p ? `vs ${dmy(p.from)}–${dmy(p.to)}` : '';
+        const neg = d.lucro < 0;
+        const card = (cls, label, val, delta, prevTxt, tip) => h('div', { class: 'f-card ' + cls }, h('span', { class: 'l' }, label, finInfo(tip)), h('b', { class: 'v' }, val), delta, ' ', h('span', { class: 'mut small' }, prevTxt));
+        const cards = h('div', { class: 'f-big' },
+          card('sale', 'Venda total', money(d.venda), finDelta(p && p.d_venda, true), pv, `Pedidos pagos/enviados/entregues (${money(d.venda_pedidos)}) + receitas lançadas sem pedido (${money(d.venda_lancada)}). Receitas já ligadas a um pedido não são contadas duas vezes.`),
+          card('cost', 'Gasto total', money(d.gasto), finDelta(p && p.d_gasto, false), pv, 'Custo das peças vendidas + taxas de canal + impostos + frete absorvido + custos fixos (ou despesas lançadas, conforme o seletor).'),
+          card('gain' + (neg ? ' neg' : ''), 'Lucro total', money(d.lucro), finDelta(p && p.d_lucro, true), d.margem == null ? pv : `margem ${d.margem.toLocaleString('pt-BR')}% · ${pv}`, 'Venda total − gasto total.'));
+        const tot = d.gasto > 0 ? d.gasto : 1;
+        const split = h('div', { class: 'f-split' }, ...d.composicao.filter(x => x.v > 0).map(x => h('i', { style: { width: (x.v / tot * 100) + '%', background: FIN_COL[x.k] }, title: x.label + ': ' + money(x.v) })));
+        const leg = h('div', { class: 'f-leg' }, ...d.composicao.map(x => h('div', {}, h('span', {}, h('b', { style: { color: FIN_COL[x.k] } }, '■ '), x.label), h('b', {}, money(x.v), d.gasto > 0 ? h('span', { class: 'mut small' }, ` ${Math.round(x.v / tot * 100)}%`) : null))));
+        const warn = d.without_ficha && d.without_ficha.length ? h('div', { class: 'e-note' }, `⚠️ Sem ficha de custo: ${d.without_ficha.slice(0, 4).join(', ')}${d.without_ficha.length > 4 ? '…' : ''}. O custo desses produtos entra como R$ 0 e o lucro fica maior que o real. Preencha a ficha em Lucro & Precificação.`) : null;
+        // grafico diario (ate ~31 barras: agrupa dias quando o periodo e longo)
+        const days = d.daily, k = Math.max(1, Math.ceil(days.length / 31)), lab = [], rev = [], pr = [];
+        for (let i = 0; i < days.length; i += k) { const g = days.slice(i, i + k); lab.push(dmy(g[0].d).slice(0, 5)); rev.push(g.reduce((a, x) => a + x.revenue, 0)); pr.push(Math.max(0, g.reduce((a, x) => a + x.profit, 0))); }
+        totals.replaceChildren(cards, warn, h('div', { class: 'card', style: { marginBottom: '14px' } }, h('h3', {}, 'Para onde vai o dinheiro'), split, leg),
+          h('div', { class: 'card', style: { marginBottom: '14px' } }, h('h3', {}, `Vendas e lucro por ${k > 1 ? k + ' dias' : 'dia'}`), legend([['#ffcf4d', 'Venda'], ['#2fd27a', 'Lucro (antes dos custos fixos; prejuízo aparece como zero)']]), cv));
+        if (days.length) chart(cv, lab, [{ color: '#ffcf4d', data: rev }, { color: '#2fd27a', data: pr }]);
+      } catch (e) { totals.replaceChildren(h('div', { class: 'e-note bad' }, e.message || 'Erro ao carregar totais')); }
+    }
+
+    const STATUS = { ok: ['ok', '🟢 No caminho'], warn: ['warn', '🟡 Atenção'], late: ['late', '🔴 Atrasado'], idle: ['', '⏳ Mês futuro'] };
+    function goalRow(label, t, fmt, state) {
+      if (!t) return null;
+      const batida = t.missing <= 0, pill = batida ? ['ok', '✅ Batida'] : (state === 'passado' ? ['late', '❌ Não batida'] : STATUS[t.status] || STATUS.idle);
+      const lines = [h('div', { class: 'f-goal' }, h('div', { class: 't' }, h('span', {}, label), h('span', { class: 'f-pill ' + pill[0] }, pill[1])),
+        h('div', { class: 'e-prog' + (t.status === 'late' && !batida ? ' low' : '') }, h('i', { style: { width: t.pct + '%' } })),
+        h('div', { class: 's' }, `${fmt(t.now)} de ${fmt(t.goal)} (${t.pct.toLocaleString('pt-BR')}%)` + (batida ? '' : ` · faltam ${fmt(t.missing)}`)),
+        state === 'atual' && !batida ? h('div', { class: 's' }, `Ritmo atual: ${fmt(t.pace)}/dia` + (t.per_day != null ? ` · precisa de ${fmt(t.per_day)}/dia (≈ ${fmt(t.per_week)}/semana)` : '') + ` · projeção de fechamento: ${fmt(t.projection)}`) : null)];
+      return lines[0];
+    }
+    async function loadGoals() {
+      goals.replaceChildren(loading());
+      try {
+        const d = await get('fin_goal', { month: st.goalMonth, source: st.source });
+        const inP = inp(d.goal.profit || '', { type: 'number', min: '0', step: '10', placeholder: d.suggested_profit_goal ? 'ex.: ' + d.suggested_profit_goal : 'ex.: 1000' });
+        const inS = inp(d.goal.sales || '', { type: 'number', min: '0', step: '50', placeholder: 'opcional' });
+        const inO = inp(d.goal.orders || '', { type: 'number', min: '0', step: '1', placeholder: 'opcional' });
+        const mI = inp(st.goalMonth, { type: 'month', onchange: e => { st.goalMonth = e.target.value || st.goalMonth; loadGoals(); } });
+        const save = btn('💾 Salvar meta', 'sun sm', async () => { await post('fin_goal_save', { month: st.goalMonth, profit_goal: num(inP.value), sales_goal: num(inS.value), orders_goal: num(inO.value) }); toast('Meta salva ✓'); loadGoals(); });
+        const form = h('div', { class: 'f-form' }, field('Mês', mI), field('Meta de LUCRO líquido (R$)', inP), field('Meta de VENDAS (R$)', inS), field('Meta de pedidos', inO), save);
+        const pill = d.has_goal && d.status ? STATUS[d.status] : null;
+        const head2 = h('div', { class: 'e-bar' }, h('h3', { style: { margin: 0 } }, '🎯 Metas do mês'), h('span', { class: 'sp' }),
+          d.state === 'atual' ? h('span', { class: 'mut' }, `Dia ${d.days_elapsed} de ${d.days_total} · restam ${d.days_left} dia(s)`) : h('span', { class: 'mut' }, d.state === 'passado' ? 'Mês encerrado' : 'Mês futuro'),
+          pill ? h('span', { class: 'f-pill ' + pill[0] }, pill[1]) : null);
+        const body = [];
+        if (!d.has_goal) body.push(h('div', { class: 'e-note' }, 'Defina quanto você quer lucrar neste mês e eu calculo o ritmo, a projeção e quantos pedidos faltam.' + (d.suggested_profit_goal ? ` Sugestão para começar: ${money(d.suggested_profit_goal)} (${d.suggested_basis}).` : '')));
+        else {
+          if (d.inherited) body.push(h('div', { class: 'e-note' }, 'Meta herdada do último mês definido. Clique em “Salvar meta” para confirmá-la neste mês.'));
+          body.push(goalRow('Lucro líquido', d.profit, money, d.state), goalRow('Vendas', d.sales, money, d.state), goalRow('Pedidos', d.ordersT, v => String(Math.round(v)), d.state));
+          if (d.actions.length) body.push(h('ul', { class: 'f-act' }, ...d.actions.map(x => h('li', {}, x))));
+        }
+        if (d.breakeven) body.push(h('div', { class: 'e-note' + (d.breakeven.reached ? ' ok' : '') }, h('b', {}, 'Meta mínima (ponto de equilíbrio): '), `vender ${money(d.breakeven.revenue)} no mês só para pagar as contas fixas (${money(d.fixed_month)}). `,
+          d.state === 'futuro' ? '' : (d.breakeven.reached ? '✓ Já atingido.' : `Faltam ${money(d.breakeven.missing)}.`)));
+        if (d.suggested_sales && d.goal.profit > 0) body.push(h('div', { class: 'mut', style: { margin: '8px 0' } }, `Para lucrar ${money(d.goal.profit)} no mês você precisa vender ≈ ${money(d.suggested_sales)} (lucro desejado + custos fixos, dividido pela margem de contribuição de ${d.contrib_pct.toLocaleString('pt-BR')}%). `,
+          btn('Usar como meta de vendas', 'sm', async () => { inS.value = Math.ceil(d.suggested_sales); })));
+        if (d.history && d.history.length) body.push(h('h4', { style: { margin: '16px 0 6px' } }, 'Histórico das últimas metas'), tbl(['Mês', '>Meta de lucro', '>Lucro feito', '>Vendas', 'Resultado'], d.history.map(x => h('tr', {},
+          h('td', {}, x.month.split('-').reverse().join('/')), h('td', { class: 'e-r' }, x.profit_goal ? money(x.profit_goal) : '—'), h('td', { class: 'e-r' }, money(x.lucro)), h('td', { class: 'e-r' }, money(x.venda)),
+          h('td', {}, x.hit === null ? '—' : x.hit ? '✅ Batida' : '❌ Não batida'))), ''));
+        goals.replaceChildren(h('div', { class: 'card', style: { marginBottom: '16px' } }, head2, form, ...body.filter(Boolean)));
+      } catch (e) { goals.replaceChildren(h('div', { class: 'e-note bad' }, e.message || 'Erro ao carregar metas')); }
+    }
+    return { node: h('div', {}, bar, totals, goals), reload() { loadTotals(); loadGoals(); } };
+  }
+
   A.registerPage({ id: 'financeiro', label: 'Financeiro', icon: '💰', order: 70, async render(c) {
     const st = { month: new Date().toISOString().slice(0, 7), type: '', status: '' };
-    const top = h('div'), table = h('div');
+    const top = h('div'), table = h('div'), fb = finBlocks();
     try { const r = await post('fin_sync'); if (r.created) toast(`${r.created} receita(s) de pedidos pagos lançada(s)`); } catch (e) {}
     const cv = h('canvas', { class: 'e-chart' });
     async function load() {
@@ -151,7 +268,8 @@
       btn('⬇ CSV', 'sm', () => download('rep_export', { kind: 'finance' }, 'financeiro.csv'))),
       h('div', { class: 'e-bar' }, h('input', { type: 'month', value: st.month, onchange: e => { st.month = e.target.value || st.month; load(); } }), sel([['', 'Receitas e despesas'], ['receita', 'Só receitas'], ['despesa', 'Só despesas']], '', { onchange: e => { st.type = e.target.value; load(); } }),
         sel([['', 'Todas as situações'], ['pago', 'Pagas'], ['aberto', 'Em aberto']], '', { onchange: e => { st.status = e.target.value; load(); } })),
-      top, h('div', { class: 'card', style: { marginBottom: '16px' } }, h('h3', {}, 'Fluxo de caixa — últimos 12 meses'), legend([['#2fd27a', 'Receitas'], ['#ff5d6c', 'Despesas']]), cv), table);
+      fb.node, h('div', { class: 'e-sec' }, 'Lançamentos e fluxo de caixa'), top, h('div', { class: 'card', style: { marginBottom: '16px' } }, h('h3', {}, 'Fluxo de caixa — últimos 12 meses'), legend([['#2fd27a', 'Receitas'], ['#ff5d6c', 'Despesas']]), cv), table);
+    fb.reload();
     await load();
   } });
 
